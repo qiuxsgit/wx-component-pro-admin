@@ -40,7 +40,7 @@ export function AccountRail() {
   if (data.length === 0) {
     return (
       <p className="px-3 text-xs leading-relaxed text-faint">
-        还没有授权方。商户完成授权、或用 <Mono>admin-cli import-legacy</Mono> 导入存量后出现在这里。
+        还没有授权方。商户完成授权后出现在这里。
       </p>
     )
   }

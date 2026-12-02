@@ -159,7 +159,7 @@ export function TokenAuditPage() {
                 id="f-caller"
                 value={callerDraft}
                 onChange={(e) => setCallerDraft(e.target.value)}
-                placeholder="fast-wx-cms… 回车筛选"
+                placeholder="order-service… 回车筛选"
                 className="font-mono"
               />
               <Button type="submit" variant="outline" size="icon" aria-label="按调用方筛选">

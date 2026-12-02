@@ -22,7 +22,7 @@ export function AccountFuncInfoPage() {
         title="未记录权限集"
         hint={
           <>
-            权限集来自授权事件里的 <Mono>func_info</Mono>。存量导入的账号只有令牌，没有这份数据；
+            权限集来自授权事件里的 <Mono>func_info</Mono>。授权落库时账号信息那一步失败的账号只有令牌，没有这份数据；
             商户下次在微信侧变更授权（<Mono>updateauthorized</Mono>）时会补齐。
           </>
         }

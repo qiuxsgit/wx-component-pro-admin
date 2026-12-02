@@ -25,10 +25,10 @@ const END = '2026-09-12T10:00:00Z'
 function row(over: Partial<TokenAuditItem> = {}): TokenAuditItem {
   return {
     id: '9007199254740993',
-    caller: 'fast-wx-cms',
+    caller: 'order-service',
     caller_kind: 1,
     client_ip: '10.0.0.7',
-    user_agent: 'Java/17.0.1',
+    user_agent: 'okhttp/4.12.0',
     token_kind: 2,
     target_appid: 'wx1234567890abcdef',
     action: 1,
@@ -115,12 +115,12 @@ describe('令牌流水页', () => {
   })
 
   it('正常调用方按原样显示服务名', async () => {
-    stubPage([row({ caller: 'fast-wx-cms' })])
+    stubPage([row({ caller: 'order-service' })])
 
     renderPage()
 
     const t = await table()
-    expect(t.getByText('fast-wx-cms')).toBeInTheDocument()
+    expect(t.getByText('order-service')).toBeInTheDocument()
     expect(t.queryByText('未具名')).not.toBeInTheDocument()
   })
 
@@ -158,7 +158,7 @@ describe('令牌流水页', () => {
     renderPage()
 
     const t = await table()
-    expect(t.getByText('fast-wx-cms')).toBeInTheDocument()
+    expect(t.getByText('order-service')).toBeInTheDocument()
     expect(urls.length).toBeGreaterThan(0)
   })
 

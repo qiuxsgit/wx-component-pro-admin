@@ -70,7 +70,7 @@ export function StepUnlock({ onUnlocked }: { onUnlocked: () => void }) {
         解锁后会拿到一个 <strong>15 分钟</strong>有效的初始化会话。超时只需重新解锁 ——
         初始 token 不会因为重启而轮换（它的摘要在缓存里带 30 天 TTL）。
         若 token 曾外泄，重启是空操作，必须
-        <Mono> redis-cli DEL wxc:setup:token </Mono>后再重启。
+        <Mono> redis-cli DEL wxcp:setup:token </Mono>后再重启。
       </p>
     </form>
   )

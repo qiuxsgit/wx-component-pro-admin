@@ -35,7 +35,7 @@ function TabLink({ to, end, children }: { to: string; end?: boolean; children: s
  *
  * [重要] 页签按账号类型分（设计 §6）：小程序五页，公众号只有「概览 / 权限集」两页。
  * 公众号那三页不是"没做"，是**本服务不做代公众号运营**（菜单、素材、模板消息都归
- * 老服务或将来的别处）—— 给它画一个点不动的壳子只会误导人。
+ * 别的系统）—— 给它画一个点不动的壳子只会误导人。
  */
 export function AccountLayout() {
   const { appid = '' } = useParams()
@@ -59,7 +59,7 @@ export function AccountLayout() {
           hint={
             <>
               <Mono>{appid}</Mono> 在 <Mono>authorizer</Mono> 表里没有记录。
-              存量导入（<Mono>admin-cli import-legacy</Mono>）只写令牌表，账号信息要等一次授权事件、
+              授权落库时账号信息那一步失败的话只有令牌表有记录，账号信息要等一次授权事件、
               或 <Mono>admin-cli sync-authorizers</Mono> 对账后补拉才会有。
             </>
           }

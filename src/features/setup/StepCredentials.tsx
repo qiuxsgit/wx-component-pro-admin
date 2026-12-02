@@ -129,8 +129,7 @@ export function StepCredentials({
         <URLRow label="授权事件接收 URL" url={urls.component} />
         <URLRow label="消息与事件接收 URL" url={urls.authorizer} />
         <p className="mt-2 text-[12px] leading-relaxed text-faint">
-          按你当前访问的域名拼出。地址里没有 <Mono>.do</Mono> 后缀 —— 那是 Java 老服务的
-          Spring 遗留，本服务去掉了。
+          按你当前访问的域名拼出。
         </p>
       </div>
 
