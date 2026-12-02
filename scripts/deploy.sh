@@ -172,5 +172,5 @@ build
 write_version
 deploy_all
 
-log "完成。Nginx 的 root 需指向 $wxc_admin_path，且未知路径回落到 /index.html（SPA）。"
+log "完成。Nginx 的 root 需指向 ${wxc_admin_path}，且未知路径回落到 /index.html（SPA）。"
 log "线上版本可用 /version.json 确认。"
