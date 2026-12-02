@@ -1,0 +1,548 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { apiDelete, apiGet, apiGetImage, apiPost, apiPut, toQuery } from './api'
+import type {
+  AuthIdentity,
+  AuthURLResult,
+  AuthorizerDetail,
+  AuthorizerEndpoint,
+  AuthorizerFuncInfo,
+  AuthorizerSummary,
+  CallbackEventDetail,
+  CallbackEventFilter,
+  CallbackEventPage,
+  CodeTemplate,
+  DomainSettings,
+  Domains,
+  EndpointSaveResult,
+  EndpointSecretResult,
+  HistoryVersion,
+  MPSlots,
+  MPSyncResult,
+  MPVersion,
+  MPVersionPage,
+  PlatformStatus,
+  PrivacyOwnerSetting,
+  PrivacySetting,
+  ReconcileReport,
+  SetupCompleteInput,
+  SetupStatus,
+  TemplateDraft,
+  TokenAuditFilter,
+  TokenAuditPage,
+  TokenRefreshResult,
+} from './types'
+
+/**
+ * queryKey 集中在这里。散在各组件里手写字符串，早晚会出现
+ * invalidate 的 key 与 useQuery 的 key 差一个字符、界面死活不刷新的问题。
+ */
+export const qk = {
+  setupStatus: ['setup', 'status'] as const,
+  me: ['auth', 'me'] as const,
+  authorizers: ['authorizers'] as const,
+  authorizer: (appid: string) => ['authorizers', appid] as const,
+  funcInfo: (appid: string) => ['authorizers', appid, 'funcinfo'] as const,
+  authorizerEndpoint: (appid: string) => ['authorizers', appid, 'endpoint'] as const,
+  platformStatus: ['platform', 'status'] as const,
+  callbackEvents: (f: CallbackEventFilter) => ['platform', 'callback-events', f] as const,
+  callbackEvent: (id: string) => ['platform', 'callback-events', id] as const,
+  mpSlots: (appid: string) => ['authorizers', appid, 'mp-slots'] as const,
+  mpVersions: (appid: string, onlyAudited: boolean, offset: number) =>
+    ['authorizers', appid, 'mp-versions', onlyAudited, offset] as const,
+  mpQRCode: (appid: string) => ['authorizers', appid, 'mp-qrcode'] as const,
+  mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
+  mpDomains: (appid: string) => ['authorizers', appid, 'mp-domains'] as const,
+  mpPrivacy: (appid: string) => ['authorizers', appid, 'mp-privacy'] as const,
+  tokenAudit: (f: TokenAuditFilter) => ['platform', 'token-audit', f] as const,
+  drafts: ['platform', 'drafts'] as const,
+  templates: ['platform', 'templates'] as const,
+}
+
+// ---------------------------------------------------------------- 引导与会话
+
+/**
+ * 引导探测。两个都带 silentSession：它们**预期**会 401/403，
+ * 交给全局跳转会变成"跳登录页 → 登录页再探测 → 又 401"的自循环，
+ * 所以由 gates.tsx 自己按错误码决定去哪。
+ */
+export function useSetupStatusQuery() {
+  return useQuery({
+    queryKey: qk.setupStatus,
+    queryFn: () => apiGet<SetupStatus>('/setup/status', { silentSession: true }),
+    // 初始化是单向的、一次性的：这一轮会话里问一次就够。
+    staleTime: Infinity,
+  })
+}
+
+export function useSessionQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.me,
+    queryFn: () => apiGet<AuthIdentity>('/auth/me', { silentSession: true }),
+    enabled,
+  })
+}
+
+export function useLogin() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { username: string; password: string }) =>
+      // 登录失败要在页面上分流 401 / 429，不能被全局跳转抢走。
+      apiPost<AuthIdentity>('/auth/login', body, { silentSession: true }),
+    onSuccess: (data) => {
+      qc.setQueryData(qk.me, data)
+    },
+  })
+}
+
+export function useLogout() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiPost<null>('/auth/logout'),
+    onSettled: () => {
+      // 无论服务端销毁成不成功，本地缓存都不能留着上一位管理员的数据。
+      qc.clear()
+    },
+  })
+}
+
+// ---------------------------------------------------------------- 初始化向导
+
+export function useSetupUnlock() {
+  return useMutation({
+    mutationFn: (token: string) =>
+      apiPost<{ unlocked: boolean }>('/setup/unlock', { token }, { silentSession: true }),
+  })
+}
+
+export function useSetupComplete() {
+  return useMutation({
+    mutationFn: (body: SetupCompleteInput) =>
+      apiPost<{ initialized: boolean }>('/setup/complete', body, { silentSession: true }),
+  })
+}
+
+// ---------------------------------------------------------------- 授权方
+
+export function useAuthorizers() {
+  return useQuery({
+    queryKey: qk.authorizers,
+    queryFn: () => apiGet<{ items: AuthorizerSummary[] }>('/authorizers'),
+    select: (d) => d.items,
+  })
+}
+
+export function useAuthorizer(appid: string) {
+  return useQuery({
+    queryKey: qk.authorizer(appid),
+    queryFn: () => apiGet<AuthorizerDetail>(`/authorizers/${encodeURIComponent(appid)}`),
+    enabled: appid !== '',
+  })
+}
+
+export function useAuthorizerFuncInfo(appid: string) {
+  return useQuery({
+    queryKey: qk.funcInfo(appid),
+    queryFn: () =>
+      apiGet<AuthorizerFuncInfo>(`/authorizers/${encodeURIComponent(appid)}/funcinfo`),
+    enabled: appid !== '',
+  })
+}
+
+// ---------------------------------------------------------------- 事件下推
+
+/**
+ * 某授权方的事件下推配置。
+ *
+ * **未配置时服务端回 `data: null`（不是 404）**，所以 `data === null` 是一种正常
+ * 页面状态（空表单等人填），不是错误 —— 页面不要把它当加载失败处理。
+ */
+export function useAuthorizerEndpoint(appid: string) {
+  return useQuery({
+    queryKey: qk.authorizerEndpoint(appid),
+    queryFn: () =>
+      apiGet<AuthorizerEndpoint | null>(`/authorizers/${encodeURIComponent(appid)}/endpoint`),
+    enabled: appid !== '',
+  })
+}
+
+/**
+ * 保存接收地址与启用状态。
+ *
+ * 响应在**首次创建**时带明文 `secret`（后续更新没有这个键）——
+ * 调用方据此决定要不要展开那块「关闭后无法再次查看」的卡片。
+ */
+export function useSaveEndpoint(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { url: string; enabled: boolean }) =>
+      apiPut<EndpointSaveResult>(`/authorizers/${encodeURIComponent(appid)}/endpoint`, body),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.authorizerEndpoint(appid) })
+    },
+  })
+}
+
+/**
+ * 重置签名密钥。
+ *
+ * [重要] 是 mutation 而非 query：每次调用都换一把新钥匙。做成 query 会被自动重取，
+ * 等于随机换密钥 —— 下游会在某个说不清的时刻开始验签失败。
+ */
+export function useRotateEndpointSecret(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      apiPost<EndpointSecretResult>(`/authorizers/${encodeURIComponent(appid)}/endpoint/secret`),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.authorizerEndpoint(appid) })
+    },
+  })
+}
+
+/** 删除下推配置。这是**删**不是停用（停用改 enabled）—— 删会连带删掉密钥。 */
+export function useDeleteEndpoint(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiDelete<null>(`/authorizers/${encodeURIComponent(appid)}/endpoint`),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.authorizerEndpoint(appid) })
+    },
+  })
+}
+
+// ---------------------------------------------------------------- 平台
+
+export function usePlatformStatus() {
+  return useQuery({
+    queryKey: qk.platformStatus,
+    queryFn: () => apiGet<PlatformStatus>('/platform/status'),
+    // ticket 最长 10 分钟才到。半分钟一探，等待态能自己变绿，
+    // 免得使用者盯着一个不动的页面以为配错了。
+    refetchInterval: 30_000,
+  })
+}
+
+export function useCallbackEvents(filter: CallbackEventFilter) {
+  return useQuery({
+    queryKey: qk.callbackEvents(filter),
+    queryFn: () =>
+      apiGet<CallbackEventPage>(
+        `/platform/callback-events${toQuery({
+          info_type: filter.info_type,
+          authorizer_appid: filter.authorizer_appid,
+          status: filter.status,
+          limit: filter.limit,
+          offset: filter.offset,
+        })}`,
+      ),
+    placeholderData: (prev) => prev,
+  })
+}
+
+/**
+ * 令牌申请审计流水。
+ *
+ * [重要] 不传 start/end 时**服务端会补一个最近 24 小时的窗口**，不传不等于查全表 ——
+ * 这张表是全库增长最快的一张，无时间下界的深翻页就是全表扫。
+ * 返回体里的 start/end 是实际生效的那一段，界面必须显示出来。
+ */
+export function useTokenAudit(filter: TokenAuditFilter) {
+  return useQuery({
+    queryKey: qk.tokenAudit(filter),
+    queryFn: () =>
+      apiGet<TokenAuditPage>(
+        `/token-audit${toQuery({
+          caller: filter.caller,
+          target_appid: filter.target_appid,
+          token_kind: filter.token_kind,
+          action: filter.action,
+          result: filter.result,
+          start: filter.start,
+          end: filter.end,
+          limit: filter.limit,
+          offset: filter.offset,
+        })}`,
+      ),
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function useCallbackEvent(id: string | null) {
+  return useQuery({
+    queryKey: qk.callbackEvent(id ?? ''),
+    queryFn: () => apiGet<CallbackEventDetail>(`/platform/callback-events/${id}`),
+    enabled: id !== null,
+  })
+}
+
+export function useReplayCallbackEvent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiPost<{ replayed: boolean }>(`/platform/callback-events/${id}/replay`),
+    onSettled: (_data, _err, id) => {
+      // 重放无论成败都会写回该行的 process_status / process_error，
+      // 所以失败也要刷新，否则界面上看不出这次重放做了什么。
+      void qc.invalidateQueries({ queryKey: qk.callbackEvent(id) })
+      void qc.invalidateQueries({ queryKey: ['platform', 'callback-events'] })
+    },
+  })
+}
+
+/**
+ * 作废服务商令牌缓存并立即重新取号。
+ *
+ * mutation 而非 query：它会清库、还会真的打一次微信，绝不能被自动重取触发。
+ * 成败都要 invalidate 状态页 —— 失败时旧令牌已经被清掉了，那一格必须跟着变。
+ */
+export function useRefreshComponentToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiPost<TokenRefreshResult>('/platform/component-token/refresh'),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.platformStatus })
+    },
+  })
+}
+
+/** 作废某授权方的令牌缓存并立即重新取号。语义与上面那条一致。 */
+export function useRefreshAuthorizerToken(appid: string) {
+  return useMutation({
+    mutationFn: () =>
+      apiPost<TokenRefreshResult>(`/authorizers/${encodeURIComponent(appid)}/token/refresh`),
+  })
+}
+
+// ---------------------------------------------------------------- 代小程序开发
+
+/** 三槽位。写操作后一律 invalidate 它 —— 界面上其余按钮的可用性全看它。 */
+export function useMPSlots(appid: string) {
+  return useQuery({
+    queryKey: qk.mpSlots(appid),
+    queryFn: () => apiGet<MPSlots>(`/authorizers/${encodeURIComponent(appid)}/slots`),
+    enabled: appid !== '',
+  })
+}
+
+export function useMPVersions(appid: string, onlyAudited: boolean, limit: number, offset: number) {
+  return useQuery({
+    queryKey: qk.mpVersions(appid, onlyAudited, offset),
+    queryFn: () =>
+      apiGet<MPVersionPage>(
+        `/authorizers/${encodeURIComponent(appid)}/${onlyAudited ? 'audits' : 'versions'}` +
+          toQuery({ limit, offset }),
+      ),
+    enabled: appid !== '',
+    placeholderData: (prev) => prev,
+  })
+}
+
+/**
+ * 体验版二维码。
+ *
+ * 服务端返回图片二进制，apiGetImage 转成 data URL；失败时服务端仍回信封，
+ * 所以这里能拿到正常的错误对象而不是一张破图。
+ */
+export function useMPQRCode(appid: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.mpQRCode(appid),
+    queryFn: () => apiGetImage(`/authorizers/${encodeURIComponent(appid)}/qrcode`),
+    enabled: enabled && appid !== '',
+    // 二维码内容随体验版变化，别长期缓存。
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+/** 所有小程序写操作共用的失效范围：槽位 + 版本流水 + 审核记录。 */
+function invalidateMP(qc: ReturnType<typeof useQueryClient>, appid: string) {
+  void qc.invalidateQueries({ queryKey: qk.mpSlots(appid) })
+  void qc.invalidateQueries({ queryKey: ['authorizers', appid, 'mp-versions'] })
+}
+
+export function useMPCommit(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      template_id: string
+      user_version: string
+      user_desc: string
+      ext_json: string
+    }) => apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/commit`, body),
+    onSuccess: () => {
+      invalidateMP(qc, appid)
+      // 代码换了，二维码也就换了。
+      void qc.invalidateQueries({ queryKey: qk.mpQRCode(appid) })
+    },
+  })
+}
+
+export function useMPSubmitAudit(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { version_desc: string; feedback_info: string; item_list?: unknown[] }) =>
+      apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/audit`, body),
+    onSuccess: () => invalidateMP(qc, appid),
+  })
+}
+
+export function useMPWithdrawAudit(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiDelete<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/audit`),
+    onSuccess: () => invalidateMP(qc, appid),
+  })
+}
+
+export function useMPRelease(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/release`),
+    onSuccess: () => invalidateMP(qc, appid),
+  })
+}
+
+export function useMPHistoryVersions(appid: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.mpHistory(appid),
+    queryFn: () =>
+      apiGet<{ items: HistoryVersion[] }>(
+        `/authorizers/${encodeURIComponent(appid)}/history-versions`,
+      ),
+    select: (d) => d.items,
+    enabled: enabled && appid !== '',
+  })
+}
+
+export function useMPRevert(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (appVersion: string) =>
+      apiPost<null>(`/authorizers/${encodeURIComponent(appid)}/revert`, {
+        app_version: appVersion,
+      }),
+    onSuccess: () => {
+      invalidateMP(qc, appid)
+      void qc.invalidateQueries({ queryKey: qk.mpHistory(appid) })
+    },
+  })
+}
+
+/** 与微信校准。回调丢失时的手工补救入口（设计 §8）。 */
+export function useMPSync(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiPost<MPSyncResult>(`/authorizers/${encodeURIComponent(appid)}/sync`),
+    onSuccess: () => invalidateMP(qc, appid),
+  })
+}
+
+export function useMPDomains(appid: string) {
+  return useQuery({
+    queryKey: qk.mpDomains(appid),
+    queryFn: () => apiGet<DomainSettings>(`/authorizers/${encodeURIComponent(appid)}/domain`),
+    enabled: appid !== '',
+  })
+}
+
+export function useMPSetDomains(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { action: string } & Domains) =>
+      apiPost<Domains>(`/authorizers/${encodeURIComponent(appid)}/domain`, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.mpDomains(appid) })
+    },
+  })
+}
+
+export function useMPPrivacy(appid: string) {
+  return useQuery({
+    queryKey: qk.mpPrivacy(appid),
+    queryFn: () => apiGet<PrivacySetting>(`/authorizers/${encodeURIComponent(appid)}/privacy`),
+    enabled: appid !== '',
+  })
+}
+
+export function useMPSetPrivacy(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      owner_setting: PrivacyOwnerSetting
+      setting_list: { privacy_key: string; privacy_text: string }[] | null
+    }) => apiPost<PrivacySetting>(`/authorizers/${encodeURIComponent(appid)}/privacy`, body),
+    onSuccess: (data) => {
+      qc.setQueryData(qk.mpPrivacy(appid), data)
+    },
+  })
+}
+
+// ---------------------------------------------------------------- 平台（写）
+
+export function useDrafts() {
+  return useQuery({
+    queryKey: qk.drafts,
+    queryFn: () => apiGet<{ items: TemplateDraft[] }>('/platform/drafts'),
+    select: (d) => d.items,
+  })
+}
+
+export function useCodeTemplates() {
+  return useQuery({
+    queryKey: qk.templates,
+    queryFn: () => apiGet<{ items: CodeTemplate[] }>('/platform/templates'),
+    select: (d) => d.items,
+  })
+}
+
+export function useAddTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { draft_id: string; template_type: number }) =>
+      apiPost<null>('/platform/templates', body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.templates })
+      void qc.invalidateQueries({ queryKey: qk.drafts })
+    },
+  })
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (templateID: string) => apiDelete<null>(`/platform/templates/${templateID}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.templates })
+    },
+  })
+}
+
+/**
+ * 取授权页链接。
+ *
+ * [重要] 是 mutation 而不是 query：每次调用都会向微信申请一个新的预授权码
+ * （10 分钟有效、一次性）。做成 query 会被缓存与自动重取，白烧配额且拿到过期链接。
+ */
+export function useAuthURL() {
+  return useMutation({
+    mutationFn: (params: { redirect_uri: string; auth_type: number; kind: string }) =>
+      apiGet<AuthURLResult>('/platform/auth-url' + toQuery(params)),
+  })
+}
+
+/**
+ * 对账并补齐账号信息。同样是 mutation：它要打微信翻页拉全量，不该被自动重取。
+ *
+ * [重要] 这个端点**会写库**——对完账顺手把两侧都有的账号从微信拉成最新，
+ * 所以账号列表与详情都要作废重取（`qk.authorizers` 是它们共同的前缀）。
+ * 失败也要作废：部分账号可能已经刷成功了，结果里的 failed 只说明哪几个没成。
+ */
+export function useReconcile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiPost<ReconcileReport>('/platform/reconcile'),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.authorizers })
+    },
+  })
+}

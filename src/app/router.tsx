@@ -1,0 +1,84 @@
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+
+import { EmptyState } from '@/components/EmptyState'
+import { AccountAuditsPage } from '@/features/account/AccountAuditsPage'
+import { AccountDispatchPage } from '@/features/account/AccountDispatchPage'
+import { AccountFuncInfoPage } from '@/features/account/AccountFuncInfoPage'
+import { AccountLayout } from '@/features/account/AccountLayout'
+import { AccountOverviewPage } from '@/features/account/AccountOverviewPage'
+import { AccountSettingsPage } from '@/features/account/AccountSettingsPage'
+import { AccountVersionsPage } from '@/features/account/AccountVersionsPage'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { AuthorizePage } from '@/features/platform/AuthorizePage'
+import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
+import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
+import { ReconcilePage } from '@/features/platform/ReconcilePage'
+import { TemplatesPage } from '@/features/platform/TemplatesPage'
+import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
+import { SetupWizard } from '@/features/setup/SetupWizard'
+
+import { AppShell } from './AppShell'
+import { RequireAnonymous, RequireSession, RequireUninitialized } from './gates'
+import { SessionBridge } from './SessionBridge'
+
+function ProtectedLayout() {
+  return (
+    <RequireSession>
+      {(username) => (
+        <AppShell username={username}>
+          <Outlet />
+        </AppShell>
+      )}
+    </RequireSession>
+  )
+}
+
+function NotFound() {
+  return <EmptyState title="页面不存在" hint="左栏里的入口才是本轮真的实现了的页面。" />
+}
+
+export function AppRoutes() {
+  return (
+    <>
+      <SessionBridge />
+      <Routes>
+        <Route
+          path="/setup"
+          element={
+            <RequireUninitialized>
+              <SetupWizard />
+            </RequireUninitialized>
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <RequireAnonymous>
+              <LoginPage />
+            </RequireAnonymous>
+          }
+        />
+
+        <Route element={<ProtectedLayout />}>
+          <Route index element={<Navigate to="/platform/status" replace />} />
+          <Route path="platform/status" element={<PlatformStatusPage />} />
+          <Route path="platform/callback-events" element={<CallbackEventsPage />} />
+          <Route path="platform/token-audit" element={<TokenAuditPage />} />
+          <Route path="platform/authorize" element={<AuthorizePage />} />
+          <Route path="platform/templates" element={<TemplatesPage />} />
+          <Route path="platform/reconcile" element={<ReconcilePage />} />
+          <Route path="accounts/:appid" element={<AccountLayout />}>
+            <Route index element={<AccountOverviewPage />} />
+            <Route path="versions" element={<AccountVersionsPage />} />
+            <Route path="audits" element={<AccountAuditsPage />} />
+            <Route path="settings" element={<AccountSettingsPage />} />
+            <Route path="funcinfo" element={<AccountFuncInfoPage />} />
+            {/* 下推对公众号与小程序都适用，所以这条路由不按 account_type 分。 */}
+            <Route path="dispatch" element={<AccountDispatchPage />} />
+          </Route>
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </>
+  )
+}

@@ -1,0 +1,74 @@
+/*
+ * 设计令牌 —— 唯一的颜色来源（设计文档 §7）。
+ *
+ * [重要] 组件里禁止写死 #rrggbb，也禁止用 Tailwind 自带调色板（bg-slate-900 之类）。
+ * 全部颜色经这里的变量走，明暗两套主题才可能真的同步。
+ *
+ * 深色是默认（工程控制台的常态），明色是 :root[data-theme="light"] 下同名变量换值。
+ */
+
+:root {
+  /* --- 结构色：只描述层次，不承载任何状态含义 --- */
+  --bg: #0b0c0e; /* 页面底 */
+  --surface: #111317; /* 卡片、表头 */
+  --surface-raised: #16191e; /* 选中项、悬浮 */
+  --border: #1e2127; /* 常规分隔 */
+  --border-strong: #2a2e36; /* 输入框、次级按钮 */
+  --text: #f2f4f7; /* 正文 */
+  --text-muted: #9aa1ab; /* 次要信息 */
+  --text-faint: #6e757f; /* 标签、时间戳 */
+
+  /* [重要] accent 仅用于可交互元素，不表达"好/坏/警告"。
+     状态一律走下面四色，否则蓝色会慢慢被当成第五种状态色。 */
+  --accent: #5b8cff;
+  --accent-hover: #7aa1ff;
+  --accent-fg: #0b0c0e;
+
+  /* --- 状态语义色：全站只有这四种，不许扩充 --- */
+  /* 绿：正常、通过、已发布 */
+  --ok: #4ade80;
+  --ok-bg: #152a1c;
+  --ok-bd: #1d4030;
+  /* 橙：需要注意（审核中、ticket 迟到、体验版与线上不一致） */
+  --warn: #facc15;
+  --warn-bg: #2a2410;
+  --warn-bd: #463c14;
+  /* 红：坏了（授权失效、审核驳回、回调 failed） */
+  --bad: #f87171;
+  --bad-bg: #2c1417;
+  --bad-bd: #4a2024;
+  /* 灰：无、未启用 */
+  --idle: var(--text-muted);
+  --idle-bg: var(--surface-raised);
+  --idle-bd: var(--border);
+
+  --ring: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+:root[data-theme='light'] {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-raised: #eceff3;
+  --border: #e1e4ea;
+  --border-strong: #c6ccd6;
+  --text: #14161a;
+  --text-muted: #5a616b;
+  --text-faint: #868d97;
+
+  --accent: #2f5fe0;
+  --accent-hover: #2450c8;
+  --accent-fg: #ffffff;
+
+  --ok: #15803d;
+  --ok-bg: #e8f6ed;
+  --ok-bd: #bfe2cc;
+  --warn: #a16207;
+  --warn-bg: #fdf6dd;
+  --warn-bd: #ecdda8;
+  --bad: #b91c1c;
+  --bad-bg: #fdeceb;
+  --bad-bd: #f3c5c3;
+  --idle: var(--text-muted);
+  --idle-bg: var(--surface-raised);
+  --idle-bd: var(--border);
+}

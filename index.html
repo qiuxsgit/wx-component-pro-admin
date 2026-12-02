@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>wx-component-pro 管理端</title>
+    <script>
+      // 在首帧之前定主题，否则深色偏好的用户会先闪一下浅色。
+      // 默认深色（设计 §7：深色优先的工程控制台）。
+      try {
+        var t = localStorage.getItem('wxc-theme')
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+      } catch (e) {
+        /* 隐私模式下 localStorage 会抛错，保持默认深色即可 */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

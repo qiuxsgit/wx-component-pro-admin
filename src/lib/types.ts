@@ -1,0 +1,417 @@
+/**
+ * `/api/admin/v1` 的响应类型。字段名与服务端逐字段显式构造的 JSON 一一对应，
+ * 因此这里刻意保留下划线命名 —— 改成驼峰就得多一层映射，而那层映射是纯粹的
+ * 出错机会（服务端加字段时前端静默丢字段）。
+ *
+ * [重要] 服务端有一条铁律：任何端点都不返回 token，也不返回服务商三项密钥。
+ * 这里**不应该**出现任何 *_token / *_secret / encoding_aes_key 字段；
+ * 若哪天出现了，先去看服务端是不是漏了那条铁律。
+ */
+
+/** 时间一律是 RFC3339 字符串；可空的时间列为 null。 */
+export type IsoTime = string
+
+export interface SetupStatus {
+  initialized: boolean
+}
+
+export interface AuthIdentity {
+  username: string
+}
+
+export interface AuthorizerSummary {
+  appid: string
+  /** 1=公众号 2=小程序 */
+  account_type: number
+  nick_name: string
+  head_img: string
+  /** 0=已失效（需商户重新授权） 1=授权中 */
+  auth_status: number
+}
+
+export interface AuthorizerDetail extends AuthorizerSummary {
+  user_name: string
+  alias: string
+  principal_name: string
+  service_type: number
+  verify_type: number
+  authorized_at: IsoTime | null
+  unauthorized_at: IsoTime | null
+  created_at: IsoTime
+  updated_at: IsoTime
+}
+
+export interface AuthorizerFuncInfo {
+  appid: string
+  func_ids: number[]
+}
+
+export interface PlatformStatus {
+  initialized: boolean
+  component_appid: string
+  /** component_secret.updated_at，即最近一次收到 ticket 推送的时刻。 */
+  ticket_received_at: IsoTime | null
+  /** 超过 20 分钟没收到推送即为 true（微信每 10 分钟一推，给了一倍余量）。 */
+  ticket_stale: boolean
+  component_token_expires_at: IsoTime | null
+  db_ok: boolean
+  cache_ok: boolean
+}
+
+/**
+ * 人工作废令牌并重新取号的结果。
+ *
+ * 只有过期时刻 —— 服务端那两个端点在 Registry 的签名层面就拿不到令牌值。
+ * 这里要是哪天多出一个 `*_token` 字段，先去查服务端是不是漏了那条铁律。
+ */
+export interface TokenRefreshResult {
+  expires_at: IsoTime
+}
+
+export interface CallbackEvent {
+  /** [重要] 字符串。服务端是 BIGINT，超出 JS 安全整数范围，禁止 Number()。 */
+  id: string
+  /** 1=服务商全局 2=授权方 */
+  source: number
+  authorizer_appid: string
+  info_type: string
+  msg_type: string
+  /** 0=已接收 1=处理成功 2=处理失败 3=已跳过（明确决定不处理） */
+  process_status: number
+  /**
+   * 处理错误。
+   *
+   * [重要] `process_status === 3` 时这一格存的**不是错误，是决策理由**
+   * （「未注册的回调类型: …」/「授权方 … 未配置事件下推地址」/「… 的事件下推已停用」）。
+   * 界面上不要把它一律染成红色。
+   */
+  process_error: string
+  received_at: IsoTime
+}
+
+export interface CallbackEventDetail extends CallbackEvent {
+  idempotency_key: string
+  /** [重要] 全量解密内容，含 ticket 等凭据。界面上要标明这一点。 */
+  payload: string
+}
+
+export interface CallbackEventPage {
+  items: CallbackEvent[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface CallbackEventFilter {
+  info_type?: string
+  authorizer_appid?: string
+  /** 0/1/2/3，不传即不过滤。 */
+  status?: number
+  limit?: number
+  offset?: number
+}
+
+// ---------------------------------------------------------------- 令牌申请审计
+
+/**
+ * 一条令牌申请审计流水。
+ *
+ * [重要] 这里**没有也不该有**任何令牌值字段。哪天多出 `*_token`，
+ * 先去查服务端是不是漏了「任何端点都不返回 token」那条铁律。
+ */
+export interface TokenAuditItem {
+  /** [重要] 字符串。服务端是 BIGINT，超出 JS 安全整数范围，禁止 Number()。 */
+  id: string
+  /** X-Caller 头 / 管理员用户名 / `system`；下游未带头时为 `unknown`。 */
+  caller: string
+  /** 1=下游服务 2=管理员 3=本服务自身 */
+  caller_kind: number
+  client_ip: string
+  user_agent: string
+  /** 1=服务商令牌 2=授权方令牌 */
+  token_kind: number
+  /** 令牌归属账号：授权方 appid，或服务商自身 appid。 */
+  target_appid: string
+  /** 1=取用 2=人工作废重取 3=向微信取号 */
+  action: number
+  /**
+   * 0 成功。非 0 时按来源解释：`/inner` 是 1001-1004，管理端是 HTTP 状态码，
+   * 取号失败是 1，-1 是结果未知（handler panic）。
+   *
+   * [重要] 界面上只分成败两档，不要试图逐码翻译 —— 它们分属三套命名空间，
+   * 具体原因看 `fail_reason`。
+   */
+  result_code: number
+  fail_reason: string
+  request_id: string
+  created_at: string
+}
+
+export interface TokenAuditPage {
+  items: TokenAuditItem[]
+  total: number
+  limit: number
+  offset: number
+  /**
+   * 服务端实际生效的时间段。
+   *
+   * [重要] 不传 start/end 时服务端会补一个默认窗口（最近 24 小时），
+   * **不传不等于查全表**。界面必须把这两个值显示出来，否则使用者
+   * 会以为自己看的是全量数据。
+   */
+  start: string
+  end: string
+}
+
+export interface TokenAuditFilter {
+  caller?: string
+  target_appid?: string
+  /** 1/2，不传即不过滤。 */
+  token_kind?: number
+  /** 1/2/3，不传即不过滤。 */
+  action?: number
+  /** 'ok' | 'failed'，不传即不过滤。服务端只收这两档。 */
+  result?: string
+  /** RFC3339。不传由服务端补默认窗口。 */
+  start?: string
+  end?: string
+  limit?: number
+  offset?: number
+}
+
+// ---------------------------------------------------------------- 授权方事件下推
+
+/**
+ * 一个授权方的事件下推配置。
+ *
+ * [重要] `secret_masked` 是掩码（`wxc_ep_9f2b••••••••3c7a`），任何 GET 只出它。
+ * 明文密钥走**另一个字段名** `secret`，只在服务端生成它的那一次响应里出现
+ * （首次 PUT 创建 / POST 重置），见 `EndpointSaveResult`。
+ *
+ * 这与「服务端任何端点都不返回 token」那条铁律不冲突：那条针对**微信凭据**
+ * （微信签发、本服务只是持有者、另有获取途径）；这个密钥由本服务生成、签发给下游，
+ * 一次性展示是它唯一的分发方式。
+ */
+export interface AuthorizerEndpoint {
+  authorizer_appid: string
+  url: string
+  secret_masked: string
+  enabled: boolean
+  created_at: IsoTime
+  updated_at: IsoTime
+}
+
+/**
+ * 保存下推配置的结果。
+ *
+ * `secret` **只在首次创建时存在这个键**（不是空串，是没有这个键）——
+ * 页面据此决定要不要展开那块「关闭后无法再次查看」的明文卡片。
+ */
+export interface EndpointSaveResult extends AuthorizerEndpoint {
+  secret?: string
+}
+
+/** 重置密钥的结果。明文只此一次。 */
+export interface EndpointSecretResult {
+  secret: string
+  secret_masked: string
+}
+
+export interface SetupCompleteInput {
+  username: string
+  password: string
+  component_appid: string
+  app_secret: string
+  token: string
+  encoding_aes_key: string
+}
+
+// ---------------------------------------------------------------- 代小程序开发
+
+/**
+ * 版本所处的阶段。
+ *
+ * [重要] `committed` 且 `audit_id !== '0'` 表示**审核被撤回后退回体验版**——
+ * 服务端刻意不引入第七个 stage，撤回的证据就是这两个字段的组合。
+ */
+export type MPStage =
+  | 'committed'
+  | 'auditing'
+  | 'audit_ok'
+  | 'audit_fail'
+  | 'released'
+  | 'superseded'
+
+export interface MPVersion {
+  /** [重要] 字符串。服务端是 BIGINT，禁止 Number()。 */
+  id: string
+  authorizer_appid: string
+  template_id: string
+  user_version: string
+  user_desc: string
+  ext_json: string
+  stage: MPStage
+  /** '0' 表示未提审过。 */
+  audit_id: string
+  audit_reason: string
+  /** 驳回截图的 media_id，微信用 | 分隔。 */
+  audit_screenshot: string
+  note: string
+  committed_at: IsoTime | null
+  audited_at: IsoTime | null
+  released_at: IsoTime | null
+  created_at: IsoTime
+  updated_at: IsoTime
+}
+
+/**
+ * 三个并行槽位（设计 §8）。任一为 null 表示该格为空。
+ *
+ * [重要] 它们不是流程的三个阶段：审核期间可以再传体验版，
+ * 线上版与体验版可以长期不同步，审核可以中途撤回。
+ */
+export interface MPSlots {
+  trial: MPVersion | null
+  auditing: MPVersion | null
+  released: MPVersion | null
+  /** 审核通过、等待发布。「发布」按钮亮不亮全看它。 */
+  approved: MPVersion | null
+}
+
+export interface MPVersionPage {
+  items: MPVersion[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface HistoryVersion {
+  user_version: string
+  user_desc: string
+  /** 秒级时间戳。 */
+  commit_time: number
+}
+
+export interface MPAuditStatus {
+  audit_id: string
+  /** 0 成功 / 1 驳回 / 2 审核中 / 3 已撤回 / 4 延后。**0 是成功不是未开始。** */
+  status: number
+  reason: string
+  screenshot: string
+  user_version: string
+}
+
+export interface MPSyncResult {
+  audit_applied: boolean
+  audit: MPAuditStatus | null
+  history_versions: HistoryVersion[]
+}
+
+export interface Domains {
+  requestdomain: string[]
+  wsrequestdomain: string[]
+  uploaddomain: string[]
+  downloaddomain: string[]
+}
+
+/** configured 与 effective 不一致是正常状态：改了域名但还没发布新版。 */
+export interface DomainSettings {
+  configured: Domains | null
+  effective: Domains | null
+}
+
+export interface PrivacyOwnerSetting {
+  contact_email: string
+  contact_phone: string
+  contact_qq: string
+  contact_weixin: string
+  ext_file_media_id: string
+  notice_method: string
+  store_expire_timestamp: string
+}
+
+export interface PrivacySettingItem {
+  privacy_key: string
+  privacy_text: string
+  privacy_label: string
+}
+
+export interface PrivacySetting {
+  /** 0 表示小程序还没上传过代码，此时 privacy_list 必然为空。 */
+  code_exist: number
+  privacy_list: string[]
+  setting_list: PrivacySettingItem[]
+  update_time: number
+  owner_setting: PrivacyOwnerSetting
+}
+
+export interface TemplateDraft {
+  draft_id: string
+  user_version: string
+  user_desc: string
+  create_time: number
+  developer: string
+  source_miniprogram: string
+  source_miniprogram_appid: string
+}
+
+export interface CodeTemplate {
+  template_id: string
+  user_version: string
+  user_desc: string
+  create_time: number
+  developer: string
+  /** 0 普通模板 / 1 标准模板。 */
+  template_type: number
+  audit_status: number
+  reason: string
+  source_miniprogram: string
+  source_miniprogram_appid: string
+}
+
+// ---------------------------------------------------------------- 平台
+
+export interface AuthURLResult {
+  url: string
+  kind: string
+  auth_type: number
+}
+
+export interface ReconcileGroup {
+  /** 服务端给的标签文案，前端原样显示——四类里有两类语义相反，不许改写。 */
+  label: string
+  items: string[]
+}
+
+export interface ReconcileBackfillFailure {
+  appid: string
+  /** 失败原因原文（微信 errcode+errmsg 或本地库错误）。这条路径全程不碰凭据。 */
+  reason: string
+}
+
+/** 对账顺带做的账号信息补齐结果。`performed` 为 false 表示这次是只读对账。 */
+export interface ReconcileBackfill {
+  performed: boolean
+  refreshed: string[]
+  failed: ReconcileBackfillFailure[]
+  /** 微信侧查不到的账号：拉必失败，所以不去拉。与 `verify` 指向同一批。 */
+  skipped: string[]
+}
+
+export interface ReconcileReport {
+  wx_total: number
+  local_credential_total: number
+  local_profile_total: number
+  both: number
+  /** 微信有、本地无凭据：**必须让商户重新授权**，且补不回。 */
+  need_reauth: ReconcileGroup
+  /** 本地有凭据、微信侧无：可能已取消授权但事件丢失。 */
+  verify: ReconcileGroup
+  /** 凭据完好、只缺账号信息：**不需要商户做任何事**。 */
+  missing_profile: ReconcileGroup
+  /**
+   * 补齐结果。**这个端点会写库**：对完账顺手把两侧都有的账号从微信拉成最新
+   * （昵称/头像/主体/认证类型/权限集/原文快照），所以调用后账号列表要作废重取。
+   */
+  backfill: ReconcileBackfill
+}

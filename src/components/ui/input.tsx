@@ -1,0 +1,20 @@
+import type * as React from 'react'
+
+import { cn } from '@/lib/utils'
+
+export function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
+  return (
+    <input
+      type={type}
+      className={cn(
+        'flex h-9 w-full rounded-md border border-border-strong bg-bg px-3 py-1 text-sm text-fg',
+        'placeholder:text-faint',
+        'focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
+        'disabled:cursor-not-allowed disabled:opacity-50',
+        'aria-[invalid=true]:border-bad-bd aria-[invalid=true]:ring-0',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
