@@ -23,5 +23,8 @@ server {
 
     location /api/admin/v1/ { proxy_pass ${API_UPSTREAM}; }
     location /wx/           { proxy_pass ${API_UPSTREAM}; }
-    # /inner 与 /ops 刻意不反代：下游服务在内网直连服务端，不经过公网入口
+    # /inner 与 /ops 刻意不反代：下游服务在内网直连服务端，不经过公网入口。
+    # 显式 404 而非留给 location / 的 SPA 回落接住——否则这两个路径会错误地吐出 index.html（200）。
+    location /inner/ { return 404; }
+    location /ops/   { return 404; }
 }
