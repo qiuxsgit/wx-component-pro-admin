@@ -2,6 +2,7 @@ import { Activity, Boxes, KeyRound, LogOut, Moon, Radio, ScanSearch, Sun, UserPl
 import type * as React from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 
+import brandMark from '@/app/brand-mark.svg?no-inline'
 import { AccountRail } from '@/components/AccountRail'
 import { Button } from '@/components/ui/button'
 import { useLogout } from '@/lib/queries'
@@ -54,9 +55,12 @@ export function AppShell({ username, children }: { username: string; children: R
   return (
     <div className="flex min-h-dvh bg-bg">
       <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-surface">
-        <div className="px-3.5 py-4">
-          <div className="text-[13px] font-semibold text-fg">wx-component-pro</div>
-          <div className="text-[11px] text-faint">微信第三方平台 · 管理端</div>
+        <div className="flex items-center gap-2.5 px-3.5 py-4">
+          <img src={brandMark} alt="" width={28} height={28} className="shrink-0" />
+          <div>
+            <div className="text-[13px] font-semibold text-fg">wx-component-pro</div>
+            <div className="text-[11px] text-faint">微信第三方平台 · 管理端</div>
+          </div>
         </div>
 
         <RailSectionTitle>账号</RailSectionTitle>
