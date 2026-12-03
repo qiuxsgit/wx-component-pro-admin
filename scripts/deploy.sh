@@ -5,13 +5,13 @@
 # 前端是纯静态文件：没有进程、不需要重启、不需要健康检查。
 # 这个脚本做的全部事情就是 build 出 dist/，再 rsync 到 Nginx 的 root 目录。
 #
-# 必需环境变量（由 Jenkins job 导出）：
+# 必需环境变量（由 CI job 导出）：
 #   wxc_admin_host   ssh 目标，逗号分隔；如 "root@nginx1"
 #   wxc_admin_path   每台机上的静态目录绝对路径；如 "/web/deploy/wx-component-pro-admin"
 #
 # 可选：
 #   SSH_OPTS         附加 ssh 参数；缺省 "-o BatchMode=yes"
-#   BUILD_NUMBER     Jenkins 构建号，写进 version.json
+#   BUILD_NUMBER     CI 构建号，写进 version.json
 #
 # 目标机必须已配好免密 ssh（公钥），且 Nginx 的 root 指向 wxc_admin_path。
 
@@ -27,11 +27,11 @@ log() { printf '%s %s\n' "[$(date '+%Y-%m-%d %H:%M:%S')]" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
 # --- 构建节点自检 -------------------------------------------------------------
-# 走 Jenkins 时 node/npm 由流水线的 tools 块（全局工具 node-v20.19.4）放进 PATH，
+# 走 CI 时 node/npm 由 CI 的工具链放进 PATH，
 # 这道自检只会在有人绕过流水线、在自己机器上直接跑本脚本时触发。
 # 留着它是因为 Node 太老时，失败会以各种奇怪的语法错误出现在 vite/tsc 内部，看不出根因。
 check_node() {
-  command -v node >/dev/null 2>&1 || die "PATH 里没有 node。本地跑请先 nvm use（见 .nvmrc）；走 Jenkins 请检查全局工具 node-v20.19.4 是否配好。"
+  command -v node >/dev/null 2>&1 || die "PATH 里没有 node。本地跑请先 nvm use（见 .nvmrc）；走 CI 请检查其 Node 工具链是否配好。"
   command -v npm  >/dev/null 2>&1 || die "PATH 里没有 npm。"
 
   local major
@@ -81,8 +81,8 @@ write_version() {
 
 # --- 目标机解析 ---------------------------------------------------------------
 parse_hosts() {
-  : "${wxc_admin_host:?wxc_admin_host is not set — export it in the Jenkins job}"
-  : "${wxc_admin_path:?wxc_admin_path is not set — export it in the Jenkins job}"
+  : "${wxc_admin_host:?wxc_admin_host is not set — export it in the CI job}"
+  : "${wxc_admin_path:?wxc_admin_path is not set — export it in the CI job}"
 
   # 兜一道绝对路径校验：这个值会拼进 rsync 的目标与 --delete 的作用域，
   # 写成相对路径会同步到 ssh 登录用户的家目录下，而 --delete 会在那里删文件。

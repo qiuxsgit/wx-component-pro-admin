@@ -1,0 +1,27 @@
+# 管理端 SPA + 同源反代。${API_UPSTREAM} 由容器环境变量注入。
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # SPA：未知路径回落 index.html，否则刷新 /platform/status 会 404
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+    # index.html 引用带 hash 的资源名，绝不能缓存
+    location = /index.html {
+        add_header Cache-Control "no-store";
+    }
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location /api/admin/v1/ { proxy_pass ${API_UPSTREAM}; }
+    location /wx/           { proxy_pass ${API_UPSTREAM}; }
+    # /inner 与 /ops 刻意不反代：下游服务在内网直连服务端，不经过公网入口
+}

@@ -25,29 +25,27 @@ VITE_DEV_API_TARGET=http://10.0.0.5:8080 npm run dev
 
 ## 构建与部署
 
-日常发布走 Jenkins（`Jenkinsfile`，**纯手动、无参数**——进 job 点「Build Now」即可），
-它做的事就是 `npm ci` → `npm run build` → 把 `dist/` rsync 到目标机的静态目录。
-前端是纯静态文件，**没有进程、不需要重启、不碰数据库**，所以没有服务端那条流水线的
-「SQL 变更检测 / 人工确认 DDL」两步。
+日常发布由任意 CI 调用 `scripts/deploy.sh`：它做的事就是 `npm ci` → `npm run build` →
+把 `dist/` rsync 到目标机的静态目录。前端是纯静态文件，**没有进程、不需要重启、不碰数据库**，
+所以不需要服务端那条流水线的「SQL 变更检测 / 人工确认 DDL」两步。
 
-目标机与静态目录**写死在 `Jenkinsfile` 的 `environment` 里**（`root@nginx1` +
-`/web/deploy/wx-component-pro-admin`，即 Nginx 的 root）：只有一套生产环境，这两个值从来没变过，
-做成参数唯一的作用是给手滑留口子——同步带 `--delete`，填错目录就是在别人家目录里删文件。
-换机器/换目录就改那两行，走一次 code review。构建节点用任意可用节点（需有 `rsync`、`ssh`）。
+目标机与静态目录由环境变量 `wxc_admin_host` / `wxc_admin_path` 指定（示例：`root@nginx1` +
+`/web/deploy/wx-component-pro-admin`，即 Nginx 的 root）：生产环境固定时，这两个值很少变，
+但做成参数是因为同步带 `--delete`，填错目录就是在别人家目录里删文件，改之前走一次 code review。
+构建节点用任意可用节点（需有 `rsync`、`ssh`）。
 
-**流水线里不跑 `typecheck` / `lint` / `test`**：质量门控是提交前的事，没过的代码不会进 `master`，
-而流水线发的就是 `master` 的 HEAD；在这里重跑只是每次发布多等两分钟。类型错误照样发不出去——
+**CI 里不跑 `typecheck` / `lint` / `test`**：质量门控是提交前的事，没过的代码不会进 `master`，
+而部署发的就是 `master` 的 HEAD；在这里重跑只是每次发布多等两分钟。类型错误照样发不出去——
 `npm run build` 本身是 `tsc -b && vite build`。
 
-Node 由 Jenkins 全局工具提供（`tools { nodejs 'node-v20.19.4' }`，见 Manage Jenkins → Tools），
-与本仓 `.nvmrc` 是同一个补丁版本 —— 本地与 CI 用同一份 Node，省掉「本地过了 CI 挂了」这类排查。
+CI 的 Node 版本应与本仓 `.nvmrc` 保持一致 —— 本地与 CI 用同一份 Node，省掉「本地过了 CI 挂了」这类排查。
 
 也可以在本机直接跑同一个脚本：
 
 ```bash
 npm run build    # 只构建，产物在 dist/
 
-# 构建 + 同步（等价于 Jenkins 那条流水线做的事）
+# 构建 + 同步（等价于 CI 那条流水线做的事）
 wxc_admin_host=root@nginx1 \
 wxc_admin_path=/web/deploy/wx-component-pro-admin \
 bash scripts/deploy.sh
@@ -75,7 +73,7 @@ bash scripts/deploy.sh
 Nginx 关键片段（SPA 需要把未知路径回落到 `index.html`，否则刷新 `/platform/status` 会 404）：
 
 ```nginx
-root /web/deploy/wx-component-pro-admin;   # 与 Jenkinsfile 里的 wxc_admin_path 一致
+root /web/deploy/wx-component-pro-admin;   # 与部署时的 wxc_admin_path 一致
 
 location / {
     try_files $uri $uri/ /index.html;

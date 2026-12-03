@@ -19,7 +19,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Development Commands
 
-**Node 20.19.4**（`.nvmrc` 钉死到补丁号，与 Jenkins 全局工具 `node-v20.19.4` 一致；
+**Node 20.19.4**（`.nvmrc` 钉死到补丁号，CI 的 Node 版本应与之一致；
 本机默认可能是 18，先 `nvm use`）。
 
 ```bash
@@ -36,13 +36,13 @@ npm run build           # tsc -b && vite build → dist/
 
 代理目标可用 `VITE_DEV_API_TARGET` 覆盖：`VITE_DEV_API_TARGET=http://10.0.0.5:8080 npm run dev`。
 
-**部署**：`Jenkinsfile`（**纯手动、无参数**，点「Build Now」）→ `scripts/deploy.sh`。前端是纯静态文件，
-构建产物直接 rsync 到 Nginx 的 root（写死在 `Jenkinsfile` 的 `environment`：`root@nginx1:/web/deploy/wx-component-pro-admin`）——
-没有进程、不重启、不碰数据库。**同步带 `--delete`**，那个目录下不要放别的东西。
+**部署**：任意 CI 调用 `scripts/deploy.sh`，用环境变量 `wxc_admin_host` / `wxc_admin_path`
+指定目标机与静态目录（示例：`root@nginx1` + `/web/deploy/wx-component-pro-admin`，即 Nginx 的 root）。
+前端是纯静态文件，构建产物直接 rsync 过去——没有进程、不重启、不碰数据库。
+**同步带 `--delete`**，那个目录下不要放别的东西。
 **部署路径上不跑 typecheck / lint / test**（2026-09-15 起）：上面那道 Quality gate 是**提交前**的事，
-没过的代码不进 `master`，而流水线只发 `master` 的 HEAD——所以别指望流水线帮你兜住。
-Node 由 Jenkins 全局工具提供（`tools { nodejs 'node-v20.19.4' }`），换版本时
-Jenkins 那边与 `.nvmrc` 要一起改。拓扑与 Nginx 片段见 `README.md`。
+没过的代码不进 `master`，而部署只发 `master` 的 HEAD——所以别指望 CI 帮你兜住。
+CI 的 Node 版本换了，`.nvmrc` 要一起改。拓扑与 Nginx 片段见 `README.md`。
 
 ## Architecture
 
