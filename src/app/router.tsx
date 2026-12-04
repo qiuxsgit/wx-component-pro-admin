@@ -36,11 +36,21 @@ const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettings
 const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
   .then(({ PublicSitePage }) => ({ default: PublicSitePage })))
 
-function ProtectedLayout({ brandIcon, onBrandIconError }: { brandIcon?: string; onBrandIconError: () => void }) {
+function ProtectedLayout({ brandName, brandIcon, onBrandIconError }: {
+  brandName: string
+  brandIcon?: string
+  onBrandIconError: () => void
+}) {
   return (
     <RequireSession>
       {(identity) => (
-        <AppShell username={identity.username} role={identity.role} brandIcon={brandIcon} onBrandIconError={onBrandIconError}>
+        <AppShell
+          username={identity.username}
+          role={identity.role}
+          brandName={brandName}
+          brandIcon={brandIcon}
+          onBrandIconError={onBrandIconError}
+        >
           <Suspense fallback={<Skeleton className="h-52 w-full" />}>
             <Outlet context={identity} />
           </Suspense>
@@ -61,9 +71,15 @@ function NotFound() {
 }
 
 export function AppRoutes() {
-  const iconURL = usePublicSite().data?.icon_url
+  const { data: site } = usePublicSite()
+  const brandName = site?.platform_name || '微信第三方平台'
+  const iconURL = site?.icon_url
   const [loadedIcon, setLoadedIcon] = useState<string>()
   const brandIcon = loadedIcon === iconURL ? loadedIcon : undefined
+
+  useEffect(() => {
+    document.title = brandName
+  }, [brandName])
 
   useEffect(() => {
     if (!iconURL) return
@@ -105,7 +121,9 @@ export function AppRoutes() {
           }
         />
 
-        <Route element={<ProtectedLayout brandIcon={brandIcon} onBrandIconError={() => setLoadedIcon(undefined)} />}>
+        <Route element={
+          <ProtectedLayout brandName={brandName} brandIcon={brandIcon} onBrandIconError={() => setLoadedIcon(undefined)} />
+        }>
           <Route index element={<Navigate to="/platform/status" replace />} />
           <Route path="platform/status" element={<PlatformStatusPage />} />
           <Route path="platform/callback-events" element={<CallbackEventsPage />} />

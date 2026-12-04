@@ -226,14 +226,11 @@ function SitePreviews() {
       <section aria-labelledby="admin-preview-title" className="overflow-hidden rounded-lg border border-border bg-surface">
         <h2 id="admin-preview-title" className="px-4 py-3 text-sm font-semibold">管理端预览</h2>
         <div className="public-site-preview">
-          <BrowserTab icon={icon} title="wx-component-pro 管理端" />
+          <BrowserTab icon={icon} title={name} />
         </div>
         <div className="flex items-center gap-2.5 border-t border-border px-4 py-3">
           <img className="size-7 shrink-0 object-contain" src={icon} alt="" width={28} height={28} />
-          <div>
-            <div className="text-[13px] font-semibold text-fg">wx-component-pro</div>
-            <div className="text-[11px] text-muted">微信第三方平台 · 管理端</div>
-          </div>
+          <span className="min-w-0 truncate text-[13px] font-semibold text-fg">{name}</span>
         </div>
       </section>
     </div>

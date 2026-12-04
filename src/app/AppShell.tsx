@@ -62,9 +62,10 @@ function RailGroup({ title, icon, active, children }: {
  * 账号区的页签按账号类型分（见 AccountLayout）：
  * 小程序五页、公众号两页 —— 本服务不做代公众号运营，给它画壳子只会误导人。
  */
-export function AppShell({ username, role, brandIcon, onBrandIconError, children }: {
+export function AppShell({ username, role, brandName, brandIcon, onBrandIconError, children }: {
   username: string
   role: AdminRole
+  brandName: string
   brandIcon?: string
   onBrandIconError: () => void
   children: React.ReactNode
@@ -102,10 +103,7 @@ export function AppShell({ username, role, brandIcon, onBrandIconError, children
             className="size-7 shrink-0 object-contain"
             onError={brandIcon ? onBrandIconError : undefined}
           />
-          <div>
-            <div className="text-[13px] font-semibold text-fg">wx-component-pro</div>
-            <div className="text-[11px] text-faint">微信第三方平台 · 管理端</div>
-          </div>
+          <span className="min-w-0 truncate text-[13px] font-semibold text-fg" title={brandName}>{brandName}</span>
           {settingsActive ? (
             <Button
               variant="ghost"

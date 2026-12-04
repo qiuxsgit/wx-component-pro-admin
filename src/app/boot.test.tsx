@@ -273,6 +273,27 @@ describe('平台设置入口', () => {
     expect(within(navigation).getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('管理端侧栏和标签页使用已配置的平台名称', async () => {
+    const platformName = '栖岸测试平台'
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': { username: 'ops', role: 'admin' },
+      '/authorizers': { items: [] },
+      '/platform/public-site': { console_url: '', platform_name: platformName, icon_url: null, icon_file_id: '' },
+      '/api/public/v1/site': { platform_name: platformName },
+    })
+
+    renderAt('/platform/public-site')
+
+    const sidebar = await screen.findByRole('complementary')
+    expect(await within(sidebar).findByText(platformName)).toBeInTheDocument()
+    expect(within(sidebar).queryByText('微信第三方平台 · 管理端')).not.toBeInTheDocument()
+    expect(document.title).toBe(platformName)
+    const preview = await screen.findByRole('region', { name: '管理端预览' })
+    expect(within(preview).getByTitle(platformName)).toHaveTextContent(platformName)
+    expect(within(preview).queryByText(/wx-component-pro/)).not.toBeInTheDocument()
+  })
+
   it('登录页使用公开站配置的 PNG favicon', async () => {
     stubImage('load')
     const icon = document.createElement('link')
