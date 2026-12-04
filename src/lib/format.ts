@@ -2,6 +2,11 @@
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+/** 兼容仍返回完整手机号的旧服务端。 */
+export function formatMaskedPhone(phone: string): string {
+  return phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2')
+}
+
 /**
  * 本地时区的 `YYYY-MM-DD HH:mm:ss`。
  *

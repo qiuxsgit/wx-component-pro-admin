@@ -19,7 +19,7 @@ function stubApi(routes: Record<string, Route | number>) {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       for (const [path, value] of Object.entries(routes)) {
-        if (url.endsWith(path)) {
+        if (url.split('?')[0].endsWith(path)) {
           const body =
             typeof value === 'number'
               ? { code: value, message: `stub ${value}`, requestId: '' }
@@ -193,5 +193,42 @@ describe('引导', () => {
 
     expect(await screen.findByText('无法连接管理端服务')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
+  })
+})
+
+describe('客户管理入口', () => {
+  it.each([
+    ['/customers/accounts', '客户账号', '客户账号'],
+    ['/customers/tenants', '租户管理', '租户管理'],
+    ['/customers/tenants/1048', '租户管理', '栖岸测试租户'],
+  ])('进入 %s 时展开客户管理并选中所属菜单', async (path, link, title) => {
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': { username: 'ops' },
+      '/authorizers': { items: [] },
+      '/platform/settings': { tenant_quota_default: 3, sms_daily_limit: 100 },
+      '/accounts': { items: [], limit: 20, offset: 0, total: 0 },
+      '/tenants': { items: [], limit: 20, offset: 0, total: 0 },
+      '/tenants/1048': {
+        tenant_id: '1048',
+        name: '栖岸测试租户',
+        status: 1,
+        owner_account_id: '2068',
+        owner_phone: '199****0001',
+        creator_account_id: null,
+        created_at: '2026-12-04T02:00:00Z',
+        updated_at: '2026-12-04T02:00:00Z',
+        members: [],
+        authorizers: [],
+        role_permissions: { admin: [], user: [] },
+      },
+    })
+
+    renderAt(path)
+
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+    const navigation = screen.getByRole('navigation', { name: '客户管理' })
+    expect(navigation.closest('details')).toHaveAttribute('open')
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
   })
 })

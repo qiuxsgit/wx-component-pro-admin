@@ -1,6 +1,6 @@
-import { Activity, Boxes, Globe, KeyRound, LogOut, MessageSquare, Moon, Radio, ScanSearch, Sun, UserPlus } from 'lucide-react'
+import { Activity, Boxes, Building2, ChevronDown, Globe, KeyRound, LogOut, MessageSquare, Moon, Radio, ScanSearch, Sun, UserPlus, Users } from 'lucide-react'
 import type * as React from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useMatch, useNavigate } from 'react-router-dom'
 
 import brandMark from '@/app/brand-mark.svg?no-inline'
 import { AccountRail } from '@/components/AccountRail'
@@ -43,6 +43,7 @@ function RailLink({ to, icon, children }: { to: string; icon: React.ReactNode; c
 export function AppShell({ username, children }: { username: string; children: React.ReactNode }) {
   const [theme, toggleTheme] = useTheme()
   const navigate = useNavigate()
+  const customersActive = useMatch('/customers/*') !== null
   const logout = useLogout()
 
   const onLogout = () => {
@@ -65,6 +66,22 @@ export function AppShell({ username, children }: { username: string; children: R
 
         <RailSectionTitle>账号</RailSectionTitle>
         <AccountRail />
+
+        <details key={String(customersActive)} open={customersActive} className="group mt-4 px-2">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-semibold text-fg hover:bg-raised [&::-webkit-details-marker]:hidden">
+            <Users className="size-4" aria-hidden />
+            客户管理
+            <ChevronDown className="ml-auto size-3.5 -rotate-90 text-muted group-open:rotate-0" aria-hidden />
+          </summary>
+          <nav aria-label="客户管理" className="mt-0.5 ml-4 space-y-0.5 border-l border-border pl-2">
+            <RailLink to="/customers/accounts" icon={<Users />}>
+              客户账号
+            </RailLink>
+            <RailLink to="/customers/tenants" icon={<Building2 />}>
+              租户管理
+            </RailLink>
+          </nav>
+        </details>
 
         <RailSectionTitle>平台</RailSectionTitle>
         <nav className="space-y-0.5 px-2">

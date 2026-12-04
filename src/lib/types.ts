@@ -19,6 +19,46 @@ export interface AuthIdentity {
   username: string
 }
 
+export interface CustomerPage<T> {
+  items: T[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface CustomerAccount {
+  account_id: string
+  phone: string
+  nickname: string
+  status: 0 | 1
+  tenant_quota: number | null
+  last_login_at: IsoTime | null
+  created_at: IsoTime
+  updated_at: IsoTime
+}
+
+export interface PlatformTenantSummary {
+  tenant_id: string
+  name: string
+  status: 0 | 1
+  owner_account_id: string
+  owner_phone: string
+  creator_account_id: string | null
+  created_at: IsoTime
+  updated_at: IsoTime
+}
+
+export interface PlatformTenantDetail extends PlatformTenantSummary {
+  members: Array<{ account_id: string; phone: string; role: string; created_at: IsoTime }>
+  authorizers: Array<AuthorizerSummary & { service_type: number }>
+  role_permissions: { admin: string[]; user: string[] }
+}
+
+export interface PlatformSettings {
+  tenant_quota_default: number
+  sms_daily_limit: number
+}
+
 export interface AuthorizerSummary {
   appid: string
   /** 1=公众号 2=小程序 */

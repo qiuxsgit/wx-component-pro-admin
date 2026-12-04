@@ -9,6 +9,9 @@ import { AccountOverviewPage } from '@/features/account/AccountOverviewPage'
 import { AccountSettingsPage } from '@/features/account/AccountSettingsPage'
 import { AccountVersionsPage } from '@/features/account/AccountVersionsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { CustomerAccountsPage } from '@/features/customers/CustomerAccountsPage'
+import { TenantDetailPage } from '@/features/customers/TenantDetailPage'
+import { TenantsPage } from '@/features/customers/TenantsPage'
 import { AuthorizePage } from '@/features/platform/AuthorizePage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
 import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
@@ -71,6 +74,9 @@ export function AppRoutes() {
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
+          <Route path="customers/accounts" element={<CustomerAccountsPage />} />
+          <Route path="customers/tenants" element={<TenantsPage />} />
+          <Route path="customers/tenants/:tid" element={<TenantDetailPage />} />
           <Route path="accounts/:appid" element={<AccountLayout />}>
             <Route index element={<AccountOverviewPage />} />
             <Route path="versions" element={<AccountVersionsPage />} />

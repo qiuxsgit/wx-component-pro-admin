@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { apiDelete, apiGet, apiGetImage, apiPost, apiPut, toQuery } from './api'
+import { apiDelete, apiGet, apiGetImage, apiPatch, apiPost, apiPut, toQuery } from './api'
 import type {
   AuthIdentity,
   AuthURLResult,
@@ -12,6 +12,8 @@ import type {
   CallbackEventFilter,
   CallbackEventPage,
   CodeTemplate,
+  CustomerAccount,
+  CustomerPage,
   DomainSettings,
   Domains,
   EndpointSaveResult,
@@ -21,7 +23,10 @@ import type {
   MPSyncResult,
   MPVersion,
   MPVersionPage,
+  PlatformSettings,
   PlatformStatus,
+  PlatformTenantDetail,
+  PlatformTenantSummary,
   PrivacyOwnerSetting,
   PrivacySetting,
   PublicSiteSettings,
@@ -48,6 +53,10 @@ export const qk = {
   funcInfo: (appid: string) => ['authorizers', appid, 'funcinfo'] as const,
   authorizerEndpoint: (appid: string) => ['authorizers', appid, 'endpoint'] as const,
   platformStatus: ['platform', 'status'] as const,
+  platformSettings: ['platform', 'settings'] as const,
+  customerAccounts: ['customers', 'accounts'] as const,
+  platformTenants: ['customers', 'tenants'] as const,
+  platformTenant: (id: string) => ['customers', 'tenant', id] as const,
   publicSite: ['platform', 'public-site'] as const,
   smsProviders: ['platform', 'sms-providers'] as const,
   callbackEvents: (f: CallbackEventFilter) => ['platform', 'callback-events', f] as const,
@@ -590,4 +599,76 @@ export function useReconcile() {
       void qc.invalidateQueries({ queryKey: qk.authorizers })
     },
   })
+}
+
+// ---------------------------------------------------------------- 客户管理
+
+export function useCustomerAccounts(filter: { phone?: string; limit: number; offset: number }) {
+  return useQuery({
+    queryKey: [...qk.customerAccounts, filter],
+    queryFn: ({ signal }) => apiGet<CustomerPage<CustomerAccount>>('/accounts' + toQuery(filter), { signal }),
+  })
+}
+
+export function usePlatformTenants(filter: { q?: string; status?: 0 | 1; limit: number; offset: number }) {
+  return useQuery({
+    queryKey: [...qk.platformTenants, filter],
+    queryFn: ({ signal }) => apiGet<CustomerPage<PlatformTenantSummary>>('/tenants' + toQuery(filter), { signal }),
+  })
+}
+
+export function usePlatformTenant(id: string) {
+  return useQuery({
+    queryKey: qk.platformTenant(id),
+    queryFn: ({ signal }) => apiGet<PlatformTenantDetail>(`/tenants/${encodeURIComponent(id)}`, { signal }),
+    enabled: id !== '',
+  })
+}
+
+export function usePlatformSettings() {
+  return useQuery({
+    queryKey: qk.platformSettings,
+    queryFn: ({ signal }) => apiGet<PlatformSettings>('/platform/settings', { signal }),
+  })
+}
+
+export function useUpdateCustomerAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...change }: { id: string } & ({ status: 0 | 1 } | { tenant_quota: number | null })) =>
+      apiPatch<null>(`/accounts/${encodeURIComponent(id)}`, change),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.customerAccounts }),
+  })
+}
+
+export function useCreatePlatformTenant() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; owner_phone: string }) => apiPost<PlatformTenantSummary>('/tenants', body),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.platformTenants }),
+        qc.invalidateQueries({ queryKey: qk.customerAccounts }),
+      ])
+    },
+  })
+}
+
+export function useUpdatePlatformTenant() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 0 | 1 }) =>
+      apiPatch<null>(`/tenants/${encodeURIComponent(id)}`, { status }),
+    onSettled: async (_data, _error, { id }) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.platformTenants }),
+        qc.invalidateQueries({ queryKey: qk.platformTenant(id) }),
+      ])
+    },
+  })
+}
+
+// 每次展开都须在服务端写审计，明文只保留在当前显示组件中。
+export function requestAccountPhone(accountId: string, signal: AbortSignal) {
+  return apiPost<{ phone: string }>(`/accounts/${encodeURIComponent(accountId)}/phone`, undefined, { signal })
 }

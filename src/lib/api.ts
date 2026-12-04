@@ -89,7 +89,7 @@ async function rawFetch(
 }
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
   opts: RequestOptions = {},
@@ -134,6 +134,10 @@ export function apiPost<T>(path: string, body?: unknown, opts?: RequestOptions):
 
 export function apiPut<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
   return request<T>('PUT', path, body, opts)
+}
+
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return request<T>('PATCH', path, body)
 }
 
 export function apiDelete<T>(path: string, opts?: RequestOptions): Promise<T> {
