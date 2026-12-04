@@ -1,4 +1,4 @@
-import { Activity, Boxes, KeyRound, LogOut, Moon, Radio, ScanSearch, Sun, UserPlus } from 'lucide-react'
+import { Activity, Boxes, Globe, KeyRound, LogOut, MessageSquare, Moon, Radio, ScanSearch, Sun, UserPlus } from 'lucide-react'
 import type * as React from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 
@@ -37,7 +37,7 @@ function RailLink({ to, icon, children }: { to: string; icon: React.ReactNode; c
 /**
  * 工作台外壳：左栏常驻账号列表 + 平台区，右侧是主区（设计 §6，账号为主轴）。
  *
- * 平台区五项与设计 §6 一致。账号区的页签按账号类型分（见 AccountLayout）：
+ * 账号区的页签按账号类型分（见 AccountLayout）：
  * 小程序五页、公众号两页 —— 本服务不做代公众号运营，给它画壳子只会误导人。
  */
 export function AppShell({ username, children }: { username: string; children: React.ReactNode }) {
@@ -85,6 +85,12 @@ export function AppShell({ username, children }: { username: string; children: R
           </RailLink>
           <RailLink to="/platform/reconcile" icon={<ScanSearch />}>
             对账
+          </RailLink>
+          <RailLink to="/platform/sms-providers" icon={<MessageSquare />}>
+            短信供应商
+          </RailLink>
+          <RailLink to="/platform/public-site" icon={<Globe />}>
+            官网设置
           </RailLink>
         </nav>
 

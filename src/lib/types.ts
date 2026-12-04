@@ -415,3 +415,31 @@ export interface ReconcileReport {
    */
   backfill: ReconcileBackfill
 }
+
+export interface SmsProviderSettings {
+  provider: string
+  enabled: boolean
+  access_key_id_configured: boolean
+  access_key_secret_configured: boolean
+  sign_name: string
+  template_code: string
+}
+
+export interface SmsProvidersSettings {
+  providers: SmsProviderSettings[]
+}
+
+export interface PublicSiteSettings {
+  console_url: string
+}
+
+export interface SmsProvidersUpdate {
+  providers: {
+    provider: string
+    enabled: boolean
+    access_key_id?: string
+    access_key_secret?: string
+    sign_name: string
+    template_code: string
+  }[]
+}

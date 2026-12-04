@@ -24,9 +24,12 @@ import type {
   PlatformStatus,
   PrivacyOwnerSetting,
   PrivacySetting,
+  PublicSiteSettings,
   ReconcileReport,
   SetupCompleteInput,
   SetupStatus,
+  SmsProvidersSettings,
+  SmsProvidersUpdate,
   TemplateDraft,
   TokenAuditFilter,
   TokenAuditPage,
@@ -45,6 +48,8 @@ export const qk = {
   funcInfo: (appid: string) => ['authorizers', appid, 'funcinfo'] as const,
   authorizerEndpoint: (appid: string) => ['authorizers', appid, 'endpoint'] as const,
   platformStatus: ['platform', 'status'] as const,
+  publicSite: ['platform', 'public-site'] as const,
+  smsProviders: ['platform', 'sms-providers'] as const,
   callbackEvents: (f: CallbackEventFilter) => ['platform', 'callback-events', f] as const,
   callbackEvent: (id: string) => ['platform', 'callback-events', id] as const,
   mpSlots: (appid: string) => ['authorizers', appid, 'mp-slots'] as const,
@@ -212,6 +217,46 @@ export function useDeleteEndpoint(appid: string) {
 }
 
 // ---------------------------------------------------------------- 平台
+
+const PUBLIC_SITE_PATH = '/platform/public-site'
+
+export function usePublicSiteSettings() {
+  return useQuery({
+    queryKey: qk.publicSite,
+    queryFn: () => apiGet<PublicSiteSettings>(PUBLIC_SITE_PATH),
+  })
+}
+
+export function useSavePublicSiteSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: PublicSiteSettings) => apiPut<PublicSiteSettings>(PUBLIC_SITE_PATH, body),
+    onSuccess: (data) => {
+      qc.setQueryData(qk.publicSite, data)
+    },
+  })
+}
+
+const SMS_PROVIDERS_PATH = '/platform/sms-providers'
+
+export function useSmsProviders() {
+  return useQuery({
+    queryKey: qk.smsProviders,
+    queryFn: () => apiGet<SmsProvidersSettings>(SMS_PROVIDERS_PATH),
+  })
+}
+
+export function useSaveSmsProviders() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: SmsProvidersUpdate) => apiPut<null>(SMS_PROVIDERS_PATH, body),
+    // 页面清理 mutation 时立即回收包含 AccessKey 的变量。
+    gcTime: 0,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.smsProviders })
+    },
+  })
+}
 
 export function usePlatformStatus() {
   return useQuery({

@@ -12,7 +12,9 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { AuthorizePage } from '@/features/platform/AuthorizePage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
 import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
+import { PublicSitePage } from '@/features/platform/PublicSitePage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
+import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
 import { TemplatesPage } from '@/features/platform/TemplatesPage'
 import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
 import { SetupWizard } from '@/features/setup/SetupWizard'
@@ -67,6 +69,8 @@ export function AppRoutes() {
           <Route path="platform/authorize" element={<AuthorizePage />} />
           <Route path="platform/templates" element={<TemplatesPage />} />
           <Route path="platform/reconcile" element={<ReconcilePage />} />
+          <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
+          <Route path="platform/public-site" element={<PublicSitePage />} />
           <Route path="accounts/:appid" element={<AccountLayout />}>
             <Route index element={<AccountOverviewPage />} />
             <Route path="versions" element={<AccountVersionsPage />} />
