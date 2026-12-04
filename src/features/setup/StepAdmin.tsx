@@ -11,8 +11,7 @@ import { MAX_PASSWORD_BYTES, MIN_PASSWORD_BYTES, adminSchema, type AdminValues }
 /**
  * 第 2 步只在浏览器内存里暂存，随第 3 步一起提交。
  *
- * 服务端 Complete 的四步顺序是「校验凭据 → 建管理员 → 写配置 → 装配」：
- * 凭据非法要在留下任何痕迹之前失败，所以账号不能单独先建。
+ * 服务端校验凭据后，在同一事务中写入服务商配置和所有者账号。
  */
 export function StepAdmin({
   initial,
@@ -35,8 +34,7 @@ export function StepAdmin({
   return (
     <form className="space-y-4" onSubmit={handleSubmit(onNext)}>
       <p className="text-[13px] leading-relaxed text-muted">
-        这是<strong>唯一</strong>的管理员账号。本服务不做多用户、不做角色 ——
-        它只是"管理这个服务的人"，与微信侧的业务用户体系无关。
+        首次初始化时将创建所有者账号。恢复服务商配置时，请填写现任所有者的用户名。
       </p>
 
       <div>

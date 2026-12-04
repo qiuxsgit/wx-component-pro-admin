@@ -55,14 +55,14 @@ afterEach(() => {
 })
 
 describe('平台管理员', () => {
-  it('子管理员直接访问时没有管理入口，也不读取列表', async () => {
+  it('管理员直接访问时没有管理入口，也不读取列表', async () => {
     const request = openPage('admin')
     expect(await screen.findByText('没有权限管理平台管理员')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '平台管理员' })).not.toBeInTheDocument()
     expect(request.mock.calls.some(([url]) => String(url).endsWith('/admin-users'))).toBe(false)
   })
 
-  it('总管理员可操作子管理员，并保留字符串 ID', async () => {
+  it('所有者可操作管理员，并保留字符串 ID', async () => {
     const request = openPage('owner')
     const user = userEvent.setup()
     expect(await screen.findByRole('link', { name: '平台管理员' })).toBeInTheDocument()
@@ -71,6 +71,8 @@ describe('平台管理员', () => {
     const owner = screen.getByText('qiu', { selector: 'td' }).closest('tr')!
     const enabled = screen.getByText('ops-active').closest('tr')!
     const disabled = screen.getByText('ops-disabled').closest('tr')!
+    expect(within(owner).getByRole('cell', { name: '所有者' })).toBeInTheDocument()
+    expect(within(enabled).getByRole('cell', { name: '管理员' })).toBeInTheDocument()
     expect(within(owner).queryByRole('button', { name: '停用' })).not.toBeInTheDocument()
     expect(within(disabled).getByRole('button', { name: '恢复' })).toBeInTheDocument()
 
@@ -84,8 +86,8 @@ describe('平台管理员', () => {
   it('按 UTF-8 字节校验，提交失败会保留弹窗', async () => {
     const request = openPage('owner', true)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: '添加子管理员' }))
-    const dialog = within(await screen.findByRole('dialog'))
+    await user.click(await screen.findByRole('button', { name: '添加管理员' }))
+    const dialog = within(await screen.findByRole('dialog', { name: '添加管理员' }))
     await user.type(dialog.getByLabelText('用户名'), 'ops-active')
     const password = dialog.getByLabelText('初始密码')
     await user.type(password, '密'.repeat(25))
@@ -101,7 +103,7 @@ describe('平台管理员', () => {
     }))
   })
 
-  it('重置本人密码后重新登录，子管理员看不到上一位管理员的数据', async () => {
+  it('重置本人密码后重新登录，管理员看不到所有者的列表数据', async () => {
     const request = openPage('owner')
     const user = userEvent.setup()
     const owner = (await screen.findByText('qiu', { selector: 'td' })).closest('tr')!
@@ -138,6 +140,6 @@ describe('平台管理员', () => {
     }
     expect(await screen.findByText('没有权限管理平台管理员')).toBeInTheDocument()
     expect(document.querySelector('table[aria-label="平台管理员列表"]')).toBeNull()
-    expect(screen.queryByRole('button', { name: '添加子管理员' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加管理员' })).not.toBeInTheDocument()
   })
 })

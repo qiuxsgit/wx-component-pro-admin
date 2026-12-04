@@ -17,7 +17,7 @@ import { StepCredentials } from './StepCredentials'
 import { StepUnlock } from './StepUnlock'
 import type { AdminValues, CredentialValues } from './schema'
 
-const STEPS = ['解锁', '管理员账号', '服务商凭据'] as const
+const STEPS = ['解锁', '所有者账号', '服务商凭据'] as const
 
 function StepBar({ current }: { current: number }) {
   return (
@@ -78,7 +78,7 @@ function DoneScreen({ onGoLogin }: { onGoLogin: () => void }) {
     <div className="space-y-4">
       <Alert tone="ok">
         <AlertTitle>初始化完成</AlertTitle>
-        管理员账号已创建，服务商凭据已加密入库，回调管线已在本进程装配完毕。
+        所有者账号已就绪，服务商凭据已加密入库，回调管线已在本进程装配完毕。
       </Alert>
 
       <Alert tone="warn">

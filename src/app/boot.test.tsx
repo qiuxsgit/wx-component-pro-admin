@@ -126,6 +126,7 @@ describe('引导', () => {
     await user.type(await screen.findByLabelText('初始 token'), 'a'.repeat(64))
     await user.click(screen.getByRole('button', { name: '解锁' }))
 
+    expect(await screen.findByText(/首次初始化时将创建所有者账号/)).toBeInTheDocument()
     await user.type(await screen.findByLabelText('用户名'), 'ops')
     await user.type(screen.getByLabelText('密码'), 'passw0rd')
     await user.type(screen.getByLabelText('确认密码'), 'passw0rd')
@@ -137,6 +138,7 @@ describe('引导', () => {
     await user.type(screen.getByLabelText('EncodingAESKey'), 'k'.repeat(43))
     await user.click(screen.getByRole('button', { name: '完成初始化' }))
 
+    expect(await screen.findByText(/所有者账号已就绪/)).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: '去登录' }))
 
     expect(await screen.findByText('登录 wx-component-pro 管理端')).toBeInTheDocument()

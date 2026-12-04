@@ -100,7 +100,7 @@ export function PlatformAdminUsersPage({ identity }: { identity: AuthIdentity })
   }
 
   const disabling = action?.kind === 'status' && action.user.status === 1
-  const title = action?.kind === 'create' ? '添加子管理员'
+  const title = action?.kind === 'create' ? '添加管理员'
     : action?.kind === 'reset' ? '重置密码'
       : disabling ? '停用管理员' : '恢复管理员'
 
@@ -109,7 +109,7 @@ export function PlatformAdminUsersPage({ identity }: { identity: AuthIdentity })
       <PageHeader
         title="平台管理员"
         actions={<Button size="sm" onClick={(event) => open({ kind: 'create' }, event.currentTarget)}>
-          <Plus /> 添加子管理员
+          <Plus /> 添加管理员
         </Button>}
       />
       {query.isError ? <ErrorBanner error={query.error} onRetry={() => void query.refetch()} /> : null}
@@ -133,7 +133,7 @@ export function PlatformAdminUsersPage({ identity }: { identity: AuthIdentity })
                     {user.username}{user.username === identity.username
                       ? <span className="ml-2 text-xs text-muted">当前账号</span> : null}
                   </TableCell>
-                  <TableCell className="py-1">{user.role === 'owner' ? '总管理员' : '子管理员'}</TableCell>
+                  <TableCell className="py-1">{user.role === 'owner' ? '所有者' : '管理员'}</TableCell>
                   <TableCell className="py-1"><StatusPill tone={user.status === 1 ? 'ok' : 'idle'} label={user.status === 1 ? '正常' : '已停用'} /></TableCell>
                   <TableCell className="py-1 text-muted">
                     {user.last_login_at ? <Mono>{formatTime(user.last_login_at)}</Mono> : '未登录'}
