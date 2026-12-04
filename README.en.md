@@ -34,6 +34,7 @@ The console is designed for **same-origin, single-domain** deployment, routed by
 Browser ──> Nginx (one domain, HTTPS)
              ├── /                 static files (this repo's dist/)
              ├── /api/admin/v1/*   proxy → server
+             ├── /api/public/v1/site  proxy → server (public branding)
              ├── /wx/*             proxy → server (public, WeChat callbacks)
              ├── /inner/*          proxy → server (intranet sources only)
              └── /ops/*            proxy → server (rate-limited, called by scheduled jobs)
@@ -74,6 +75,7 @@ location /assets/ {
 }
 
 location /api/admin/v1/ { proxy_pass http://127.0.0.1:8080; }
+location = /api/public/v1/site { proxy_pass http://127.0.0.1:8080; }
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
 
 # The intranet API has no authentication; allow only the downstream services' networks
@@ -144,7 +146,7 @@ docker run -d --name wxcp-admin \
 
 The image serves `dist/` with Nginx on port 80. The config template is `docker/nginx.conf.template`:
 
-- `/api/admin/v1/` and `/wx/` are proxied to `API_UPSTREAM`, default `http://server:8080`.
+- `/api/admin/v1/`, `/api/public/v1/site`, and `/wx/` are proxied to `API_UPSTREAM`, default `http://server:8080`.
 - `/inner/` and `/ops/` return 404. Downstream services and scheduled jobs must reach the server directly on the intranet.
 - The container serves plain HTTP only; put an HTTPS terminator in front. That layer must overwrite the client address with `proxy_set_header X-Forwarded-For $remote_addr;`: the container's own Nginx appends to this header, so if the outer layer also appends, clients can forge the leftmost entry.
 
@@ -171,6 +173,7 @@ Detailed steps and multi-instance notes are in section 7 of [`docs/deployment.md
 | Platform | Callback log | Paging, filters, details, replay; failed authorization events pinned on top |
 | Platform | Token log | Token request audit: who requested which account's token, and when |
 | Platform | Reconcile | Compares with WeChat's authorizer list, shows each kind of finding separately, and refreshes account info along the way |
+| Platform settings | System settings / Public site | Edit individual settings and manage the site name, WeChat workspace URL, and GFS icon |
 | Account · Mini Program | Overview / Versions & release / Audits / Domains & privacy / Permissions / Event dispatch | The versions page has three parallel slots (trial, under review, live), not a linear flow |
 | Account · Official Account | Overview / Permissions / Event dispatch | This service does not operate Official Accounts on their behalf |
 

@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import brandMark from './brand-mark.svg?no-inline'
 import { Providers } from './Providers'
 import { AppRoutes } from './router'
 
@@ -232,5 +233,91 @@ describe('客户管理入口', () => {
     const navigation = screen.getByRole('navigation', { name: '客户管理' })
     expect(navigation.closest('details')).toHaveAttribute('open')
     expect(screen.getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('平台设置入口', () => {
+  function stubImage(event: 'load' | 'error') {
+    const requested = vi.fn<(url: string) => void>()
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(url: string) {
+        requested(url)
+        queueMicrotask(() => {
+          if (event === 'load') this.onload?.()
+          else this.onerror?.()
+        })
+      }
+    })
+    return requested
+  }
+
+  it.each([
+    ['/platform/settings', '系统设置'],
+    ['/platform/public-site', '官网设置'],
+  ])('进入 %s 时展开平台设置并选中所属菜单', async (path, title) => {
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': { username: 'ops', role: 'admin' },
+      '/authorizers': { items: [] },
+      '/platform/system-settings': { items: [] },
+      '/platform/public-site': { console_url: '', platform_name: '', icon_url: null, icon_file_id: '' },
+    })
+
+    renderAt(path)
+
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+    const navigation = screen.getByRole('navigation', { name: '平台设置' })
+    expect(navigation.closest('details')).toHaveAttribute('open')
+    expect(within(navigation).getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('登录页使用公开站配置的 PNG favicon', async () => {
+    stubImage('load')
+    const icon = document.createElement('link')
+    icon.rel = 'icon'
+    icon.type = 'image/svg+xml'
+    document.head.append(icon)
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': 401,
+      '/api/public/v1/site': { icon_url: 'https://gfs.example.com/brand.png' },
+    })
+
+    try {
+      renderAt('/login')
+      expect(await screen.findByText('登录 wx-component-pro 管理端')).toBeInTheDocument()
+      await waitFor(() => expect(icon).toHaveAttribute('href', 'https://gfs.example.com/brand.png'))
+      expect(icon).toHaveAttribute('type', 'image/png')
+    } finally {
+      icon.remove()
+    }
+  })
+
+  it('已配置的图标加载失败时，侧栏和 favicon 使用内置 SVG', async () => {
+    const brokenIcon = 'https://gfs.example.com/unavailable.png'
+    const requested = stubImage('error')
+    const favicon = document.createElement('link')
+    favicon.rel = 'icon'
+    document.head.append(favicon)
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': { username: 'ops', role: 'admin' },
+      '/authorizers': { items: [] },
+      '/platform/system-settings': { items: [] },
+      '/api/public/v1/site': { icon_url: brokenIcon },
+    })
+
+    try {
+      renderAt('/platform/settings')
+      await screen.findByRole('heading', { name: '系统设置' })
+      await waitFor(() => expect(requested).toHaveBeenCalledWith(brokenIcon))
+      expect(screen.getByRole('complementary').querySelector('img')).toHaveAttribute('src', brandMark)
+      expect(favicon).toHaveAttribute('href', brandMark)
+      expect(favicon).toHaveAttribute('type', 'image/svg+xml')
+    } finally {
+      favicon.remove()
+    }
   })
 })

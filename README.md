@@ -34,6 +34,7 @@ VITE_DEV_API_TARGET=http://10.0.0.5:8080 npm run dev
 浏览器 ──> Nginx（单一域名，HTTPS）
             ├── /                 静态文件（本仓 dist/）
             ├── /api/admin/v1/*   反代 → 服务端
+            ├── /api/public/v1/site  反代 → 服务端（公开品牌配置）
             ├── /wx/*             反代 → 服务端（公网，微信回调）
             ├── /inner/*          反代 → 服务端（仅内网来源）
             └── /ops/*            反代 → 服务端（限速，定时任务调用）
@@ -74,6 +75,7 @@ location /assets/ {
 }
 
 location /api/admin/v1/ { proxy_pass http://127.0.0.1:8080; }
+location = /api/public/v1/site { proxy_pass http://127.0.0.1:8080; }
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
 
 # 内网接口没有鉴权，只允许下游业务服务所在的网段
@@ -144,7 +146,7 @@ docker run -d --name wxcp-admin \
 
 镜像用 Nginx 托管 `dist/`，监听 80，配置模板在 `docker/nginx.conf.template`：
 
-- `/api/admin/v1/` 与 `/wx/` 反代到 `API_UPSTREAM`，默认 `http://server:8080`。
+- `/api/admin/v1/`、`/api/public/v1/site` 与 `/wx/` 反代到 `API_UPSTREAM`，默认 `http://server:8080`。
 - `/inner/` 与 `/ops/` 返回 404。下游业务服务与定时任务要在内网直接访问服务端。
 - 容器只提供 HTTP，前面要加一层 HTTPS 终结。这一层必须用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖来源 IP：容器自己的 Nginx 会在这个头后面再追加一段，外层再用追加写法，客户端就能伪造最左一项。
 
@@ -171,6 +173,7 @@ docker run -d --name wxcp-admin \
 | 平台 | 回调流水 | 分页、筛选、详情、重放；失败的授权事件置顶 |
 | 平台 | 令牌流水 | 令牌申请审计：谁在什么时候申请了哪个账号的令牌 |
 | 平台 | 对账 | 与微信侧授权方列表比对，各类结论分开呈现，并顺带刷新账号信息 |
+| 平台设置 | 系统设置 / 官网设置 | 逐项编辑系统配置，管理官网名称、微信工作台地址和 GFS 图标 |
 | 账号 · 小程序 | 概览 / 版本与发布 / 审核记录 / 域名与隐私 / 权限集 / 事件下推 | 版本页是三个并行槽位（体验版、审核中、线上版），不是线性流程 |
 | 账号 · 公众号 | 概览 / 权限集 / 事件下推 | 本服务不做代公众号运营 |
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { API_BASE, ApiError, apiGet, apiGetImage, apiPost, setSessionHandlers, toQuery } from './api'
+import { API_BASE, ApiError, apiGet, apiGetImage, apiPost, setSessionHandlers, toQuery, uploadToGFS } from './api'
 
 /** 造一个 fetch 桩，返回给定信封。服务端 HTTP 状态恒 200，这里默认也如此。 */
 function stubEnvelope(envelope: unknown, httpStatus = 200) {
@@ -175,5 +175,30 @@ describe('toQuery', () => {
   it('跳过 undefined 与空串，无参数时返回空串', () => {
     expect(toQuery({ a: undefined, b: '' })).toBe('')
     expect(toQuery({ limit: 50, offset: 0, info_type: '' })).toBe('?limit=50&offset=0')
+  })
+})
+
+describe('GFS 直传', () => {
+  const token = {
+    gfsHost: 'https://gfs.example.com/',
+    policyData: { appId: 'wxcp', policy: 'policy', signature: 'signature', timestamp: 10, expire: 20, nonce: 'nonce' },
+  }
+
+  it.each(['9007199254740993', '"9007199254740993"'])('无损读取 GFS 文件标识 %s', async (literal) => {
+    const spy = vi.fn(async (_url: string, _init: RequestInit) => new Response(
+      `{"code":0,"msg":"描述包含 \\"val\\": 123","data":{"val":${literal}}}`,
+    ))
+    vi.stubGlobal('fetch', spy)
+    const file = new File(['png'], 'brand.png', { type: 'image/png' })
+
+    await expect(uploadToGFS(token, file)).resolves.toBe('9007199254740993')
+
+    const [url, init] = spy.mock.calls[0]
+    expect(url).toBe('https://gfs.example.com/v1/upload')
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit' })
+    expect(init.headers).toBeUndefined()
+    expect(Object.fromEntries((init.body as FormData).entries())).toEqual({
+      file, appId: 'wxcp', policy: 'policy', signature: 'signature', timestamp: '10', expire: '20', nonce: 'nonce',
+    })
   })
 })

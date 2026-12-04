@@ -45,7 +45,8 @@
   --ring: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
-:root[data-theme='light'] {
+:root[data-theme='light'],
+.public-site-preview {
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-raised: #eceff3;

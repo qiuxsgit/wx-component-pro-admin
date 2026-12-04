@@ -1,6 +1,9 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom'
 
+import brandMark from '@/app/brand-mark.svg?no-inline'
 import { EmptyState } from '@/components/EmptyState'
+import { Skeleton } from '@/components/ui/skeleton'
 import { AccountAuditsPage } from '@/features/account/AccountAuditsPage'
 import { AccountDispatchPage } from '@/features/account/AccountDispatchPage'
 import { AccountFuncInfoPage } from '@/features/account/AccountFuncInfoPage'
@@ -16,24 +19,31 @@ import { AuthorizePage } from '@/features/platform/AuthorizePage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
 import { PlatformAdminUsersPage } from '@/features/platform/PlatformAdminUsersPage'
 import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
-import { PublicSitePage } from '@/features/platform/PublicSitePage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
 import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
 import { TemplatesPage } from '@/features/platform/TemplatesPage'
 import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
 import { SetupWizard } from '@/features/setup/SetupWizard'
+import { usePublicSite } from '@/lib/queries'
 import type { AuthIdentity } from '@/lib/types'
 
 import { AppShell } from './AppShell'
 import { RequireAnonymous, RequireSession, RequireUninitialized } from './gates'
 import { SessionBridge } from './SessionBridge'
 
-function ProtectedLayout() {
+const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettingsPage')
+  .then(({ SystemSettingsPage }) => ({ default: SystemSettingsPage })))
+const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
+  .then(({ PublicSitePage }) => ({ default: PublicSitePage })))
+
+function ProtectedLayout({ brandIcon, onBrandIconError }: { brandIcon?: string; onBrandIconError: () => void }) {
   return (
     <RequireSession>
       {(identity) => (
-        <AppShell username={identity.username} role={identity.role}>
-          <Outlet context={identity} />
+        <AppShell username={identity.username} role={identity.role} brandIcon={brandIcon} onBrandIconError={onBrandIconError}>
+          <Suspense fallback={<Skeleton className="h-52 w-full" />}>
+            <Outlet context={identity} />
+          </Suspense>
         </AppShell>
       )}
     </RequireSession>
@@ -51,6 +61,29 @@ function NotFound() {
 }
 
 export function AppRoutes() {
+  const iconURL = usePublicSite().data?.icon_url
+  const [loadedIcon, setLoadedIcon] = useState<string>()
+  const brandIcon = loadedIcon === iconURL ? loadedIcon : undefined
+
+  useEffect(() => {
+    if (!iconURL) return
+    const image = new Image()
+    image.onload = () => setLoadedIcon(iconURL)
+    image.onerror = () => setLoadedIcon(undefined)
+    image.src = iconURL
+    return () => {
+      image.onload = null
+      image.onerror = null
+    }
+  }, [iconURL])
+
+  useEffect(() => {
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (!favicon) return
+    favicon.href = brandIcon ?? brandMark
+    favicon.type = brandIcon ? 'image/png' : 'image/svg+xml'
+  }, [brandIcon])
+
   return (
     <>
       <SessionBridge />
@@ -72,7 +105,7 @@ export function AppRoutes() {
           }
         />
 
-        <Route element={<ProtectedLayout />}>
+        <Route element={<ProtectedLayout brandIcon={brandIcon} onBrandIconError={() => setLoadedIcon(undefined)} />}>
           <Route index element={<Navigate to="/platform/status" replace />} />
           <Route path="platform/status" element={<PlatformStatusPage />} />
           <Route path="platform/callback-events" element={<CallbackEventsPage />} />
@@ -81,6 +114,7 @@ export function AppRoutes() {
           <Route path="platform/templates" element={<TemplatesPage />} />
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
+          <Route path="platform/settings" element={<SystemSettingsPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
           <Route path="platform/admin-users" element={<AdminUsersRoute />} />
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { apiDelete, apiGet, apiGetImage, apiPatch, apiPost, apiPut, toQuery } from './api'
+import { apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, toQuery, uploadToGFS } from './api'
 import type {
   AuthIdentity,
   AuthURLResult,
@@ -18,6 +18,7 @@ import type {
   Domains,
   EndpointSaveResult,
   EndpointSecretResult,
+  GFSUploadToken,
   HistoryVersion,
   MPSlots,
   MPSyncResult,
@@ -31,11 +32,14 @@ import type {
   PrivacyOwnerSetting,
   PrivacySetting,
   PublicSiteSettings,
+  PublicSiteUpdate,
   ReconcileReport,
   SetupCompleteInput,
   SetupStatus,
   SmsProvidersSettings,
   SmsProvidersUpdate,
+  SystemSetting,
+  SystemSettings,
   TemplateDraft,
   TokenAuditFilter,
   TokenAuditPage,
@@ -56,10 +60,12 @@ export const qk = {
   authorizerEndpoint: (appid: string) => ['authorizers', appid, 'endpoint'] as const,
   platformStatus: ['platform', 'status'] as const,
   platformSettings: ['platform', 'settings'] as const,
+  systemSettings: ['platform', 'system-settings'] as const,
   customerAccounts: ['customers', 'accounts'] as const,
   platformTenants: ['customers', 'tenants'] as const,
   platformTenant: (id: string) => ['customers', 'tenant', id] as const,
   publicSite: ['platform', 'public-site'] as const,
+  publicSiteBrand: ['public', 'site'] as const,
   smsProviders: ['platform', 'sms-providers'] as const,
   callbackEvents: (f: CallbackEventFilter) => ['platform', 'callback-events', f] as const,
   callbackEvent: (id: string) => ['platform', 'callback-events', id] as const,
@@ -256,21 +262,75 @@ export function useDeleteEndpoint(appid: string) {
 
 // ---------------------------------------------------------------- 平台
 
+const SYSTEM_SETTINGS_PATH = '/platform/system-settings'
+
+export function useSystemSettings() {
+  return useQuery({
+    queryKey: qk.systemSettings,
+    queryFn: ({ signal }) => apiGet<SystemSettings>(SYSTEM_SETTINGS_PATH, { signal }),
+  })
+}
+
+export function useSaveSystemSetting() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, ...body }: { key: string; value?: string; remark: string }) =>
+      apiPatch<SystemSetting>(`${SYSTEM_SETTINGS_PATH}/${encodeURIComponent(key)}`, body),
+    onSuccess: (data) => {
+      qc.setQueryData<SystemSettings>(qk.systemSettings, (current) =>
+        current && { items: current.items.map((item) => item.key === data.key ? data : item) },
+      )
+    },
+    onSettled: (_, __, { key }) => {
+      void qc.invalidateQueries({ queryKey: qk.systemSettings })
+      if (key === 'tenant_quota_default' || key === 'sms_daily_limit') {
+        void qc.invalidateQueries({ queryKey: qk.platformSettings })
+      }
+      if (key === 'platform_name' || key.startsWith('gfs_')) {
+        void qc.invalidateQueries({ queryKey: qk.publicSite })
+        void qc.invalidateQueries({ queryKey: qk.publicSiteBrand })
+      }
+    },
+  })
+}
+
 const PUBLIC_SITE_PATH = '/platform/public-site'
+
+export function usePublicSite() {
+  return useQuery({
+    queryKey: qk.publicSiteBrand,
+    queryFn: ({ signal }) => apiGetPublicSite(signal),
+  })
+}
 
 export function usePublicSiteSettings() {
   return useQuery({
     queryKey: qk.publicSite,
-    queryFn: () => apiGet<PublicSiteSettings>(PUBLIC_SITE_PATH),
+    queryFn: ({ signal }) => apiGet<PublicSiteSettings>(PUBLIC_SITE_PATH, { signal }),
   })
 }
 
 export function useSavePublicSiteSettings() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: PublicSiteSettings) => apiPut<PublicSiteSettings>(PUBLIC_SITE_PATH, body),
+    mutationFn: (body: PublicSiteUpdate) => apiPut<PublicSiteSettings>(PUBLIC_SITE_PATH, body),
     onSuccess: (data) => {
       qc.setQueryData(qk.publicSite, data)
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: qk.publicSite })
+      void qc.invalidateQueries({ queryKey: qk.systemSettings })
+      void qc.invalidateQueries({ queryKey: qk.publicSiteBrand })
+    },
+  })
+}
+
+export function useUploadPublicSiteIcon() {
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const token = await apiPost<GFSUploadToken>(`${PUBLIC_SITE_PATH}/upload-token`)
+      const fileID = await uploadToGFS(token, file)
+      return { fileID, ticket: token.upload_ticket }
     },
   })
 }

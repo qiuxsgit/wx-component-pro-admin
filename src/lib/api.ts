@@ -9,6 +9,8 @@
  * ESLint 用 no-restricted-globals 挡住业务代码里的裸 fetch，只有本文件与测试豁免。
  */
 
+import type { GFSUploadToken, PublicSite } from './types'
+
 export const API_BASE = '/api/admin/v1'
 
 /** 服务端标准信封。成功与失败是两种形状，用 code 分辨。 */
@@ -69,6 +71,8 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
+type FetchOptions = RequestOptions & { credentials?: RequestCredentials }
+
 function notifySessionError(envelope: Envelope<unknown>, opts: RequestOptions) {
   if (opts.silentSession) return
   if (envelope.code === 401) sessionHandlers.onUnauthorized?.()
@@ -79,13 +83,13 @@ async function rawFetch(
   method: string,
   path: string,
   body: unknown,
-  opts: RequestOptions,
+  opts: FetchOptions,
 ): Promise<Response> {
   try {
-    return await fetch(API_BASE + path, {
+    return await fetch(path, {
       method,
       // 会话是 HttpOnly Cookie，同源部署下带上即可；前端不持有任何令牌。
-      credentials: 'same-origin',
+      credentials: opts.credentials ?? 'same-origin',
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: opts.signal,
@@ -101,7 +105,7 @@ async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
-  opts: RequestOptions = {},
+  opts: FetchOptions = {},
 ): Promise<T> {
   const res = await rawFetch(method, path, body, opts)
 
@@ -132,23 +136,75 @@ async function request<T>(
 }
 
 export function apiGet<T>(path: string, opts?: RequestOptions): Promise<T> {
-  return request<T>('GET', path, undefined, opts)
+  return request<T>('GET', API_BASE + path, undefined, opts)
 }
 
 export function apiPost<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
-  return request<T>('POST', path, body, opts)
+  return request<T>('POST', API_BASE + path, body, opts)
 }
 
 export function apiPut<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
-  return request<T>('PUT', path, body, opts)
+  return request<T>('PUT', API_BASE + path, body, opts)
 }
 
 export function apiPatch<T>(path: string, body: unknown, opts?: RequestOptions): Promise<T> {
-  return request<T>('PATCH', path, body, opts)
+  return request<T>('PATCH', API_BASE + path, body, opts)
 }
 
 export function apiDelete<T>(path: string, opts?: RequestOptions): Promise<T> {
-  return request<T>('DELETE', path, undefined, opts)
+  return request<T>('DELETE', API_BASE + path, undefined, opts)
+}
+
+export function apiGetPublicSite(signal: AbortSignal): Promise<PublicSite> {
+  return request('GET', '/api/public/v1/site', undefined, { credentials: 'omit', silentSession: true, signal })
+}
+
+export async function uploadToGFS(token: Pick<GFSUploadToken, 'gfsHost' | 'policyData'>, file: File): Promise<string> {
+  const { appId, policy, signature, timestamp, expire, nonce } = token.policyData
+  const form = new FormData()
+  form.append('file', file)
+  form.append('appId', appId)
+  form.append('policy', policy)
+  form.append('signature', signature)
+  form.append('timestamp', String(timestamp))
+  if (expire !== undefined) form.append('expire', String(expire))
+  form.append('nonce', nonce)
+
+  let response: Response
+  let body: string
+  try {
+    response = await fetch(`${token.gfsHost.replace(/\/$/, '')}/v1/upload`, {
+      method: 'POST',
+      credentials: 'omit',
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    })
+    body = await response.text()
+  } catch {
+    throw new ApiError(0, '图标上传连接失败或超时，请重试')
+  }
+  if (!response.ok) throw new ApiError(0, '图标上传失败，请重试')
+
+  // JSON.parse 会舍入大整数。在解析前只给 val 的十进制数字加引号。
+  // 先匹配完整的 JSON 字符串，避免误改消息文字里的内容。
+  const withStringID = body.replace(
+    /("(?:[^"\\]|\\.)*")(?:(\s*:\s*)(0|[1-9]\d*)(?=\s*[,}]))?/g,
+    (match, property: string, separator?: string, digits?: string) =>
+      property === '"val"' && digits !== undefined ? `${property}${separator}"${digits}"` : match,
+  )
+  let result: { code?: number; data?: { val?: unknown } } | null
+  try {
+    result = JSON.parse(withStringID)
+  } catch {
+    throw new ApiError(0, '图标上传返回了无效响应，请重试')
+  }
+  if (result?.code !== 0) throw new ApiError(0, '图床拒绝了这次上传，请重试')
+
+  const fileID = result.data?.val
+  if (typeof fileID !== 'string' || !/^[1-9]\d*$/.test(fileID)) {
+    throw new ApiError(0, '图床没有返回有效的文件标识，请重试')
+  }
+  return fileID
 }
 
 /**
@@ -162,7 +218,7 @@ export function apiDelete<T>(path: string, opts?: RequestOptions): Promise<T> {
  * 一个二维码几十 KB，省掉那条生命周期比省那点内存值。
  */
 export async function apiGetImage(path: string, opts: RequestOptions = {}): Promise<string> {
-  const res = await rawFetch('GET', path, undefined, opts)
+  const res = await rawFetch('GET', API_BASE + path, undefined, opts)
   const contentType = res.headers.get('Content-Type') ?? ''
 
   if (contentType.includes('application/json')) {

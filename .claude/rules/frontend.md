@@ -21,6 +21,7 @@
 
 ## 样式
 
+- 管理端主内容区左右各留 16px，窄屏可收至 12px。列表、表格和多栏设置页占满侧栏以外的可用宽度，统一使用这层内边距。弹窗和单列短表单可按内容限制宽度。
 - 颜色**只用** `styles/tokens.css` 的变量（经 Tailwind 映射成 `bg-surface` / `text-muted` /
   `border-border` / `text-ok` …）。**禁止**写死 `#rrggbb`，**禁止** `bg-slate-*` 这类自带调色板
 - 状态色只有四种（ok / warn / bad / idle）。要"第五种状态"时先想清楚它属于哪一种

@@ -1,0 +1,33 @@
+import { z } from 'zod'
+
+// 对齐服务端以 Unicode 字符计数的官网名称和配置备注。
+const platformName = z.string().trim().refine((value) => [...value].length <= 60, '平台名称最多 60 个字符')
+const remark = z.string().trim().refine((value) => [...value].length <= 500, '备注最多 500 个字符')
+const url = z.string().trim().max(255, '地址最多 255 个字符')
+  .refine((value) => value === '' || z.url().safeParse(value).success, '请输入有效的站点地址')
+
+export const publicSiteSchema = z.object({
+  platform_name: platformName,
+  console_url: url,
+})
+
+export function settingLimit(key: string): number | undefined {
+  if (key === 'tenant_quota_default') return 1_000
+  if (key === 'sms_daily_limit') return 1_000_000
+}
+
+export function systemSettingSchema(key: string) {
+  const limit = settingLimit(key)
+  let value = z.string().trim()
+  if (limit !== undefined) {
+    value = value.refine(
+      (input) => /^\d+$/.test(input) && Number(input) <= limit,
+      `请填写 0 至 ${limit} 的整数`,
+    )
+  } else if (key === 'platform_name') {
+    value = platformName
+  } else if (key === 'gfs_url') {
+    value = url
+  }
+  return z.object({ value, remark })
+}

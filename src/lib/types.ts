@@ -481,8 +481,46 @@ export interface SmsProvidersSettings {
   providers: SmsProviderSettings[]
 }
 
-export interface PublicSiteSettings {
+export interface SystemSetting {
+  key: string
+  value?: string
+  remark: string
+  secret: boolean
+  configured: boolean
+}
+
+export interface SystemSettings {
+  items: SystemSetting[]
+}
+
+export interface PublicSite {
   console_url: string
+  platform_name: string
+  icon_url: string | null
+}
+
+export interface PublicSiteSettings extends PublicSite {
+  icon_file_id: string
+}
+
+export interface PublicSiteUpdate {
+  console_url?: string
+  platform_name?: string
+  icon_file_id?: string
+  icon_upload_ticket?: string
+}
+
+export interface GFSUploadToken {
+  gfsHost: string
+  policyData: {
+    appId: string
+    policy: string
+    signature: string
+    timestamp: number
+    expire?: number
+    nonce: string
+  }
+  upload_ticket: string
 }
 
 export interface SmsProvidersUpdate {
