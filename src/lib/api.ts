@@ -4,7 +4,7 @@
  * 它负责三件别处不该再做一遍的事：
  *   1. 解标准信封 —— 服务端 HTTP 状态恒 200，真实语义码在 body.code 里
  *   2. 把 code != 200/201 统一转成 ApiError
- *   3. 401 跳登录、403 跳初始化向导
+ *   3. 401 跳登录、40304 跳初始化向导
  *
  * ESLint 用 no-restricted-globals 挡住业务代码里的裸 fetch，只有本文件与测试豁免。
  */
@@ -14,6 +14,7 @@ export const API_BASE = '/api/admin/v1'
 /** 服务端标准信封。成功与失败是两种形状，用 code 分辨。 */
 interface Envelope<T> {
   code: number
+  subCode?: number
   data?: T
   message?: string
   requestId?: string
@@ -26,12 +27,14 @@ interface Envelope<T> {
 export class ApiError extends Error {
   readonly code: number
   readonly requestId: string
+  readonly subCode?: number
 
-  constructor(code: number, message: string, requestId = '') {
+  constructor(code: number, message: string, requestId = '', subCode?: number) {
     super(message)
     this.name = 'ApiError'
     this.code = code
     this.requestId = requestId
+    this.subCode = subCode
   }
 
   /** 没拿到信封（服务没起、Nginx 502、返回了 HTML）。 */
@@ -43,7 +46,7 @@ export class ApiError extends Error {
 export interface SessionHandlers {
   /** 401：会话失效或未登录。 */
   onUnauthorized?: () => void
-  /** 403：系统尚未初始化。这是前端唯一能据以跳 /setup 的信号（设计 §5.1）。 */
+  /** 40304：系统尚未初始化。 */
   onNotInitialized?: () => void
 }
 
@@ -64,6 +67,12 @@ export interface RequestOptions {
    */
   silentSession?: boolean
   signal?: AbortSignal
+}
+
+function notifySessionError(envelope: Envelope<unknown>, opts: RequestOptions) {
+  if (opts.silentSession) return
+  if (envelope.code === 401) sessionHandlers.onUnauthorized?.()
+  else if (envelope.code === 403 && envelope.subCode === 40304) sessionHandlers.onNotInitialized?.()
 }
 
 async function rawFetch(
@@ -112,15 +121,13 @@ async function request<T>(
     return envelope.data as T
   }
 
-  if (!opts.silentSession) {
-    if (envelope.code === 401) sessionHandlers.onUnauthorized?.()
-    else if (envelope.code === 403) sessionHandlers.onNotInitialized?.()
-  }
+  notifySessionError(envelope, opts)
 
   throw new ApiError(
     envelope.code,
     envelope.message || `请求失败（code ${envelope.code}）`,
     envelope.requestId ?? '',
+    envelope.subCode,
   )
 }
 
@@ -136,8 +143,8 @@ export function apiPut<T>(path: string, body?: unknown, opts?: RequestOptions): 
   return request<T>('PUT', path, body, opts)
 }
 
-export function apiPatch<T>(path: string, body: unknown): Promise<T> {
-  return request<T>('PATCH', path, body)
+export function apiPatch<T>(path: string, body: unknown, opts?: RequestOptions): Promise<T> {
+  return request<T>('PATCH', path, body, opts)
 }
 
 export function apiDelete<T>(path: string, opts?: RequestOptions): Promise<T> {
@@ -160,14 +167,12 @@ export async function apiGetImage(path: string, opts: RequestOptions = {}): Prom
 
   if (contentType.includes('application/json')) {
     const envelope = (await res.json()) as Envelope<unknown>
-    if (!opts.silentSession) {
-      if (envelope.code === 401) sessionHandlers.onUnauthorized?.()
-      else if (envelope.code === 403) sessionHandlers.onNotInitialized?.()
-    }
+    notifySessionError(envelope, opts)
     throw new ApiError(
       envelope.code ?? 0,
       envelope.message || '获取图片失败',
       envelope.requestId ?? '',
+      envelope.subCode,
     )
   }
 

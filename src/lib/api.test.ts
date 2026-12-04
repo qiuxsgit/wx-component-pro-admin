@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { API_BASE, ApiError, apiGet, apiPost, setSessionHandlers, toQuery } from './api'
+import { API_BASE, ApiError, apiGet, apiGetImage, apiPost, setSessionHandlers, toQuery } from './api'
 
 /** 造一个 fetch 桩，返回给定信封。服务端 HTTP 状态恒 200，这里默认也如此。 */
 function stubEnvelope(envelope: unknown, httpStatus = 200) {
@@ -123,16 +123,27 @@ describe('会话分流', () => {
 
   // 403 与 401 必须分开：未初始化时库里根本没有管理员账号，
   // 跳登录页等于把人送到一个永远登不进去的地方（设计 §5.1）。
-  it('403 触发 onNotInitialized（跳 setup 向导）', async () => {
+  it('40304 触发 onNotInitialized（跳 setup 向导）', async () => {
     const onUnauthorized = vi.fn()
     const onNotInitialized = vi.fn()
     setSessionHandlers({ onUnauthorized, onNotInitialized })
-    stubEnvelope({ code: 403, message: '系统尚未初始化，请先完成初始化' })
+    stubEnvelope({ code: 403, subCode: 40304, message: '系统尚未初始化，请先完成初始化' })
 
     await expect(apiGet('/platform/status')).rejects.toBeInstanceOf(ApiError)
 
     expect(onNotInitialized).toHaveBeenCalledTimes(1)
     expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  it.each([apiGet, apiGetImage])('权限不足保留 40301 且不跳初始化向导', async (request) => {
+    const onNotInitialized = vi.fn()
+    setSessionHandlers({ onNotInitialized })
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      Response.json({ code: 403, subCode: 40301, message: '没有权限' }),
+    ))
+
+    await expect(request('/admin-users')).rejects.toMatchObject({ code: 403, subCode: 40301 })
+    expect(onNotInitialized).not.toHaveBeenCalled()
   })
 
   it('silentSession 时两个回调都不触发（否则引导探测会自跳成死循环）', async () => {

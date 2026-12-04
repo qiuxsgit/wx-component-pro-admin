@@ -23,6 +23,7 @@ import type {
   MPSyncResult,
   MPVersion,
   MPVersionPage,
+  PlatformAdminUser,
   PlatformSettings,
   PlatformStatus,
   PlatformTenantDetail,
@@ -48,6 +49,7 @@ import type {
 export const qk = {
   setupStatus: ['setup', 'status'] as const,
   me: ['auth', 'me'] as const,
+  platformAdminUsers: ['admin-users'] as const,
   authorizers: ['authorizers'] as const,
   authorizer: (appid: string) => ['authorizers', appid] as const,
   funcInfo: (appid: string) => ['authorizers', appid, 'funcinfo'] as const,
@@ -104,8 +106,35 @@ export function useLogin() {
       // 登录失败要在页面上分流 401 / 429，不能被全局跳转抢走。
       apiPost<AuthIdentity>('/auth/login', body, { silentSession: true }),
     onSuccess: (data) => {
+      qc.removeQueries({ queryKey: qk.platformAdminUsers })
       qc.setQueryData(qk.me, data)
     },
+  })
+}
+
+export function usePlatformAdminUsers() {
+  return useQuery({
+    queryKey: qk.platformAdminUsers,
+    queryFn: () => apiGet<{ items: PlatformAdminUser[] }>('/admin-users'),
+    refetchOnWindowFocus: 'always',
+  })
+}
+
+export function useCreatePlatformAdminUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { username: string; password: string }) =>
+      apiPost<PlatformAdminUser>('/admin-users', body),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: qk.platformAdminUsers }) },
+  })
+}
+
+export function useUpdatePlatformAdminUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: { status: 0 | 1 } | { password: string } }) =>
+      apiPatch<null>(`/admin-users/${encodeURIComponent(id)}`, patch),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: qk.platformAdminUsers }) },
   })
 }
 

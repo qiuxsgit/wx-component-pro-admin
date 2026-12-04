@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom'
 
 import { EmptyState } from '@/components/EmptyState'
 import { AccountAuditsPage } from '@/features/account/AccountAuditsPage'
@@ -14,6 +14,7 @@ import { TenantDetailPage } from '@/features/customers/TenantDetailPage'
 import { TenantsPage } from '@/features/customers/TenantsPage'
 import { AuthorizePage } from '@/features/platform/AuthorizePage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
+import { PlatformAdminUsersPage } from '@/features/platform/PlatformAdminUsersPage'
 import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
 import { PublicSitePage } from '@/features/platform/PublicSitePage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
@@ -21,6 +22,7 @@ import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
 import { TemplatesPage } from '@/features/platform/TemplatesPage'
 import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
 import { SetupWizard } from '@/features/setup/SetupWizard'
+import type { AuthIdentity } from '@/lib/types'
 
 import { AppShell } from './AppShell'
 import { RequireAnonymous, RequireSession, RequireUninitialized } from './gates'
@@ -29,13 +31,19 @@ import { SessionBridge } from './SessionBridge'
 function ProtectedLayout() {
   return (
     <RequireSession>
-      {(username) => (
-        <AppShell username={username}>
-          <Outlet />
+      {(identity) => (
+        <AppShell username={identity.username} role={identity.role}>
+          <Outlet context={identity} />
         </AppShell>
       )}
     </RequireSession>
   )
+}
+
+function AdminUsersRoute() {
+  const identity = useOutletContext<AuthIdentity>()
+  if (identity.role !== 'owner') return <EmptyState title="没有权限管理平台管理员" />
+  return <PlatformAdminUsersPage identity={identity} />
 }
 
 function NotFound() {
@@ -74,6 +82,7 @@ export function AppRoutes() {
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
+          <Route path="platform/admin-users" element={<AdminUsersRoute />} />
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />
           <Route path="customers/tenants" element={<TenantsPage />} />
           <Route path="customers/tenants/:tid" element={<TenantDetailPage />} />

@@ -7,6 +7,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ApiError } from '@/lib/api'
 import { qk, useSessionQuery, useSetupStatusQuery } from '@/lib/queries'
+import type { AuthIdentity } from '@/lib/types'
 
 function codeOf(err: unknown): number {
   return err instanceof ApiError ? err.code : -1
@@ -58,10 +59,16 @@ function ToSetup() {
  * [重要] 顺序不能反 —— 未初始化时库里根本没有管理员账号，
  * 先问会话只会得到 401 并把人送进一个永远登不进去的登录页（设计 §5.1）。
  */
-export function RequireSession({ children }: { children: (username: string) => React.ReactNode }) {
+export function RequireSession({ children }: { children: (identity: AuthIdentity) => React.ReactNode }) {
   const location = useLocation()
+  const qc = useQueryClient()
   const setup = useSetupStatusQuery()
   const session = useSessionQuery(setup.data?.initialized === true)
+  const role = session.data?.role
+
+  useEffect(() => {
+    if (role === 'admin') qc.removeQueries({ queryKey: qk.platformAdminUsers })
+  }, [qc, role])
 
   if (setup.isPending) return <BootScreen />
   if (setup.isError) return <BootError error={setup.error} onRetry={() => void setup.refetch()} />
@@ -79,12 +86,13 @@ export function RequireSession({ children }: { children: (username: string) => R
         />
       )
     }
-    // 403：系统（又）回到了未初始化状态。
-    if (code === 403) return <ToSetup />
+    if (code === 403 && session.error instanceof ApiError && session.error.subCode === 40304) {
+      return <ToSetup />
+    }
     return <BootError error={session.error} onRetry={() => void session.refetch()} />
   }
 
-  return <>{children(session.data.username)}</>
+  return <>{children(session.data)}</>
 }
 
 /** setup 向导只在未初始化时存在；已初始化时服务端整组 404，页面留着只会误导。 */

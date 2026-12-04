@@ -84,7 +84,7 @@ describe('引导', () => {
           return reply({ code: 200, data: { initialized: statusCalls === 1 } })
         }
         if (url.endsWith('/auth/me')) {
-          return reply({ code: 403, message: '系统尚未初始化，请先完成初始化' })
+          return reply({ code: 403, subCode: 40304, message: '系统尚未初始化，请先完成初始化' })
         }
         return reply({ code: 404, message: `未登记的桩路径 ${url}` })
       }),

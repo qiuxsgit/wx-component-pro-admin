@@ -15,8 +15,20 @@ export interface SetupStatus {
   initialized: boolean
 }
 
+export type AdminRole = 'owner' | 'admin'
+
 export interface AuthIdentity {
   username: string
+  role: AdminRole
+}
+
+export interface PlatformAdminUser extends AuthIdentity {
+  id: string
+  status: 0 | 1
+  last_login_at: IsoTime | null
+  last_login_ip: string
+  created_at: IsoTime
+  updated_at: IsoTime
 }
 
 export interface CustomerPage<T> {

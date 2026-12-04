@@ -1,4 +1,4 @@
-import { Activity, Boxes, Building2, ChevronDown, Globe, KeyRound, LogOut, MessageSquare, Moon, Radio, ScanSearch, Sun, UserPlus, Users } from 'lucide-react'
+import { Activity, Boxes, Building2, ChevronDown, Globe, KeyRound, LogOut, MessageSquare, Moon, Radio, ScanSearch, ShieldCheck, Sun, UserPlus, Users } from 'lucide-react'
 import type * as React from 'react'
 import { NavLink, useMatch, useNavigate } from 'react-router-dom'
 
@@ -7,6 +7,7 @@ import { AccountRail } from '@/components/AccountRail'
 import { Button } from '@/components/ui/button'
 import { useLogout } from '@/lib/queries'
 import { useTheme } from '@/lib/theme'
+import type { AdminRole } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 function RailSectionTitle({ children }: { children: React.ReactNode }) {
@@ -40,10 +41,11 @@ function RailLink({ to, icon, children }: { to: string; icon: React.ReactNode; c
  * 账号区的页签按账号类型分（见 AccountLayout）：
  * 小程序五页、公众号两页 —— 本服务不做代公众号运营，给它画壳子只会误导人。
  */
-export function AppShell({ username, children }: { username: string; children: React.ReactNode }) {
+export function AppShell({ username, role, children }: { username: string; role: AdminRole; children: React.ReactNode }) {
   const [theme, toggleTheme] = useTheme()
   const navigate = useNavigate()
   const customersActive = useMatch('/customers/*') !== null
+  const adminUsersActive = useMatch('/platform/admin-users') !== null
   const logout = useLogout()
 
   const onLogout = () => {
@@ -55,7 +57,7 @@ export function AppShell({ username, children }: { username: string; children: R
 
   return (
     <div className="flex min-h-dvh bg-bg">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-surface">
+      <aside className={cn('flex w-64 shrink-0 flex-col border-r border-border bg-surface', adminUsersActive && 'max-sm:w-[42vw]')}>
         <div className="flex items-center gap-2.5 px-3.5 py-4">
           <img src={brandMark} alt="" width={28} height={28} className="shrink-0" />
           <div>
@@ -109,6 +111,11 @@ export function AppShell({ username, children }: { username: string; children: R
           <RailLink to="/platform/public-site" icon={<Globe />}>
             官网设置
           </RailLink>
+          {role === 'owner' ? (
+            <RailLink to="/platform/admin-users" icon={<ShieldCheck />}>
+              平台管理员
+            </RailLink>
+          ) : null}
         </nav>
 
         <div className="mt-auto flex items-center gap-1 border-t border-border px-2.5 py-2.5">
