@@ -366,7 +366,7 @@ export interface Domains {
   downloaddomain: string[]
 }
 
-/** configured 与 effective 不一致是正常状态：改了域名但还没发布新版。 */
+/** 微信保存的服务商配置和微信返回的生效域名。 */
 export interface DomainSettings {
   configured: Domains | null
   effective: Domains | null
@@ -392,6 +392,7 @@ export interface PrivacySetting {
   /** 0 表示小程序还没上传过代码，此时 privacy_list 必然为空。 */
   code_exist: number
   privacy_list: string[]
+  privacy_desc?: { privacy_key: string; privacy_desc: string }[]
   setting_list: PrivacySettingItem[]
   update_time: number
   owner_setting: PrivacyOwnerSetting

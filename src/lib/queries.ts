@@ -621,6 +621,16 @@ export function useMPSetPrivacy(appid: string) {
   })
 }
 
+export function useMPUploadPrivacyFile(appid: string) {
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData()
+      form.set('file', file)
+      return apiPost<{ ext_file_media_id: string }>(`/authorizers/${encodeURIComponent(appid)}/privacy/file`, form)
+    },
+  })
+}
+
 // ---------------------------------------------------------------- 平台（写）
 
 export function useDrafts() {

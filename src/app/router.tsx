@@ -143,7 +143,9 @@ export function AppRoutes() {
             <Route index element={<AccountOverviewPage />} />
             <Route path="versions" element={<AccountVersionsPage />} />
             <Route path="audits" element={<AccountAuditsPage />} />
-            <Route path="settings" element={<AccountSettingsPage />} />
+            <Route path="settings" element={<Navigate to="../domain" replace />} />
+            <Route path="domain" element={<AccountSettingsPage section="domain" />} />
+            <Route path="privacy" element={<AccountSettingsPage section="privacy" />} />
             <Route path="funcinfo" element={<AccountFuncInfoPage />} />
             {/* 下推对公众号与小程序都适用，所以这条路由不按 account_type 分。 */}
             <Route path="dispatch" element={<AccountDispatchPage />} />

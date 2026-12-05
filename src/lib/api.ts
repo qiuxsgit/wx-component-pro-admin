@@ -85,13 +85,14 @@ async function rawFetch(
   body: unknown,
   opts: FetchOptions,
 ): Promise<Response> {
+  const form = body instanceof FormData ? body : undefined
   try {
     return await fetch(path, {
       method,
       // 会话是 HttpOnly Cookie，同源部署下带上即可；前端不持有任何令牌。
       credentials: opts.credentials ?? 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || form ? undefined : { 'Content-Type': 'application/json' },
+      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: opts.signal,
     })
   } catch (err) {

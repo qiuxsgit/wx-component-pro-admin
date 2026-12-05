@@ -33,9 +33,7 @@ function TabLink({ to, end, children }: { to: string; end?: boolean; children: s
 /**
  * 账号区外壳：账号身份 + 分页签。
  *
- * [重要] 页签按账号类型分（设计 §6）：小程序五页，公众号只有「概览 / 权限集」两页。
- * 公众号那三页不是"没做"，是**本服务不做代公众号运营**（菜单、素材、模板消息都归
- * 别的系统）—— 给它画一个点不动的壳子只会误导人。
+ * 版本、审核、域名与隐私页签仅供小程序使用。
  */
 export function AccountLayout() {
   const { appid = '' } = useParams()
@@ -105,18 +103,18 @@ export function AccountLayout() {
           <>
             <TabLink to={`/accounts/${appid}/versions`}>版本与发布</TabLink>
             <TabLink to={`/accounts/${appid}/audits`}>审核记录</TabLink>
-            <TabLink to={`/accounts/${appid}/settings`}>域名与隐私</TabLink>
+            <TabLink to={`/accounts/${appid}/domain`}>域名</TabLink>
+            <TabLink to={`/accounts/${appid}/privacy`}>隐私</TabLink>
           </>
         ) : null}
         <TabLink to={`/accounts/${appid}/funcinfo`}>权限集</TabLink>
         {/*
-          [重要] 「事件下推」**无条件渲染**，不跟 account_type 走：上面那三页是小程序专属，
-          而下推对公众号与小程序都适用 —— 公众号私信正是主要场景。
+          下推对公众号与小程序都适用。
         */}
         <TabLink to={`/accounts/${appid}/dispatch`}>事件下推</TabLink>
       </nav>
 
-      <Outlet />
+      <Outlet context={data.account_type} />
     </div>
   )
 }

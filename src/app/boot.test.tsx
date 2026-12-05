@@ -199,6 +199,77 @@ describe('引导', () => {
   })
 })
 
+describe('小程序设置页签', () => {
+  it('保存失败后保留补充文件并复用微信文件 ID', async () => {
+    const authorizer = '/authorizers/wxmini0001'
+    const privacy = {
+      owner_setting: { contact_email: 'ops@example.com', notice_method: '小程序内公告', ext_file_media_id: 'old-file' },
+      privacy_list: [], privacy_desc: [], setting_list: [],
+    }
+    stubApi({
+      '/setup/status': { initialized: true }, '/auth/me': { username: 'ops' },
+      '/authorizers': { items: [] },
+      [authorizer]: { appid: 'wxmini0001', account_type: 2, auth_status: 1 },
+      [authorizer + '/privacy']: privacy,
+    })
+    const fallback = fetch
+    const uploaded: File[] = []
+    const saved: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const reply = (body: unknown) => new Response(JSON.stringify(body))
+      if (url.endsWith('/privacy/file')) {
+        expect(init?.headers).toBeUndefined()
+        uploaded.push((init?.body as FormData).get('file') as File)
+        return reply({ code: 200, data: { ext_file_media_id: 'new-file' } })
+      }
+      if (url.endsWith('/privacy') && init?.method === 'POST') {
+        const body = JSON.parse(init.body as string)
+        saved.push(body.owner_setting.ext_file_media_id)
+        if (saved.length === 1) return reply({ code: 400, message: '模拟保存失败' })
+        return reply({ code: 200, data: { ...privacy, owner_setting: body.owner_setting } })
+      }
+      return fallback(input, init)
+    }))
+
+    const user = userEvent.setup()
+    renderAt('/accounts/wxmini0001/privacy')
+    await user.click(await screen.findByRole('button', { name: '编辑隐私指引' }))
+    const dialog = screen.getByRole('dialog')
+    const input = within(dialog).getByLabelText('补充文件（选填）')
+    await user.upload(input, new File(['补充说明'], 'policy.txt', { type: 'text/plain' }))
+    expect(uploaded).toHaveLength(0)
+    const submit = within(dialog).getByRole('button', { name: '保存隐私指引' })
+    await user.click(submit)
+    expect(await screen.findByText('模拟保存失败')).toBeInTheDocument()
+    expect((input as HTMLInputElement).files?.[0]?.name).toBe('policy.txt')
+    await user.click(submit)
+    expect(await screen.findByText('开发版隐私指引已保存。')).toBeInTheDocument()
+    expect(uploaded.map((file) => file.name)).toEqual(['policy.txt'])
+    expect(saved).toEqual(['new-file', 'new-file'])
+  })
+
+  it.each([
+    ['domain', '域名', 'privacy'],
+    ['privacy', '隐私', 'domain'],
+    ['settings', '域名', 'privacy'],
+  ])('%s 加载单独的设置页', async (path, title, inactive) => {
+    const empty = { requestdomain: [], wsrequestdomain: [], uploaddomain: [], downloaddomain: [] }
+    stubApi({
+      '/setup/status': { initialized: true }, '/auth/me': { username: 'ops' },
+      '/authorizers': { items: [] },
+      '/authorizers/wxmini0001': { appid: 'wxmini0001', account_type: 2, auth_status: 1 },
+      '/authorizers/wxmini0001/domain': { configured: empty, effective: empty },
+      '/authorizers/wxmini0001/privacy': { owner_setting: {}, privacy_list: [], privacy_desc: [], setting_list: [] },
+    })
+    renderAt(`/accounts/wxmini0001/${path}`)
+
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith(`/authorizers/wxmini0001/${inactive}`))).toBe(false)
+  })
+})
+
 describe('客户管理入口', () => {
   it.each([
     ['/customers/accounts', '客户账号', '客户账号'],

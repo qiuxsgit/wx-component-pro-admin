@@ -1,25 +1,20 @@
-import { useParams } from 'react-router-dom'
+import { Navigate, useOutletContext, useParams } from 'react-router-dom'
 
 import { PageHeader } from '@/components/PageHeader'
+import { ACCOUNT_TYPE_MINI } from '@/lib/enums'
 
 import { DomainEditor } from './DomainEditor'
 import { PrivacyEditor } from './PrivacyEditor'
 
-/**
- * 「域名与隐私」页。两块都是**代小程序修改微信侧配置**，
- * 放一页是因为它们改动频率相近、且都属于"发版前要检查一遍"的东西。
- */
-export function AccountSettingsPage() {
+export function AccountSettingsPage({ section }: { section: 'domain' | 'privacy' }) {
   const { appid = '' } = useParams()
+  const accountType = useOutletContext<number>()
+  if (accountType !== ACCOUNT_TYPE_MINI) return <Navigate to=".." replace />
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="域名与隐私"
-        description="直接改微信侧的小程序配置。改完通常要发布一个新版本才对线上生效。"
-      />
-      <DomainEditor appid={appid} />
-      <PrivacyEditor appid={appid} />
+      <PageHeader title={section === 'domain' ? '域名' : '隐私'} />
+      {section === 'domain' ? <DomainEditor key={appid} appid={appid} /> : <PrivacyEditor key={appid} appid={appid} />}
     </div>
   )
 }
