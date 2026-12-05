@@ -407,6 +407,8 @@ export interface TemplateDraft {
   source_miniprogram_appid: string
 }
 
+export type TemplateVisibility = 1 | 2
+
 export interface CodeTemplate {
   template_id: string
   user_version: string
@@ -419,6 +421,8 @@ export interface CodeTemplate {
   reason: string
   source_miniprogram: string
   source_miniprogram_appid: string
+  visibility: TemplateVisibility
+  tenant_ids: string[]
 }
 
 // ---------------------------------------------------------------- 平台

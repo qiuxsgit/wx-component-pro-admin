@@ -11,8 +11,11 @@ export const DialogClose = DialogPrimitive.Close
 export function DialogContent({
   className,
   children,
+  closeDisabled = false,
+  onEscapeKeyDown,
+  onPointerDownOutside,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { closeDisabled?: boolean }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 data-[state=open]:animate-in data-[state=open]:fade-in" />
@@ -22,12 +25,21 @@ export function DialogContent({
           'flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-2xl',
           className,
         )}
+        onEscapeKeyDown={(event) => {
+          if (closeDisabled) event.preventDefault()
+          onEscapeKeyDown?.(event)
+        }}
+        onPointerDownOutside={(event) => {
+          if (closeDisabled) event.preventDefault()
+          onPointerDownOutside?.(event)
+        }}
         {...props}
       >
         {children}
         <DialogPrimitive.Close
-          className="absolute top-3.5 right-3.5 rounded-md p-1 text-faint transition-colors hover:bg-raised hover:text-fg"
+          className="absolute top-3.5 right-3.5 rounded-md p-1 text-faint transition-colors hover:bg-raised hover:text-fg disabled:pointer-events-none disabled:opacity-50"
           aria-label="关闭"
+          disabled={closeDisabled}
         >
           <X className="size-4" />
         </DialogPrimitive.Close>

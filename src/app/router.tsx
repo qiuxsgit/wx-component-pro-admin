@@ -21,7 +21,6 @@ import { PlatformAdminUsersPage } from '@/features/platform/PlatformAdminUsersPa
 import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
 import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
-import { TemplatesPage } from '@/features/platform/TemplatesPage'
 import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
 import { SetupWizard } from '@/features/setup/SetupWizard'
 import { usePublicSite } from '@/lib/queries'
@@ -35,6 +34,8 @@ const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettings
   .then(({ SystemSettingsPage }) => ({ default: SystemSettingsPage })))
 const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
   .then(({ PublicSitePage }) => ({ default: PublicSitePage })))
+const TemplatesPage = lazy(() => import('@/features/platform/TemplatesPage')
+  .then(({ TemplatesPage }) => ({ default: TemplatesPage })))
 
 function ProtectedLayout({ brandName, brandIcon, onBrandIconError }: {
   brandName: string

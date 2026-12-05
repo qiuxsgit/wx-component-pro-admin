@@ -41,6 +41,7 @@ import type {
   SystemSetting,
   SystemSettings,
   TemplateDraft,
+  TemplateVisibility,
   TokenAuditFilter,
   TokenAuditPage,
   TokenRefreshResult,
@@ -630,11 +631,25 @@ export function useDrafts() {
   })
 }
 
-export function useCodeTemplates() {
+export function useCodeTemplates(templateType?: 0 | 1) {
   return useQuery({
-    queryKey: qk.templates,
-    queryFn: () => apiGet<{ items: CodeTemplate[] }>('/platform/templates'),
+    queryKey: templateType === undefined ? qk.templates : [...qk.templates, templateType],
+    queryFn: ({ signal }) => apiGet<{ items: CodeTemplate[] }>(
+      '/platform/templates' + toQuery({ template_type: templateType }), { signal },
+    ),
     select: (d) => d.items,
+  })
+}
+
+export function useUpdateTemplateVisibility() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ templateID, visibility, tenant_ids }: {
+      templateID: string
+      visibility: TemplateVisibility
+      tenant_ids: string[]
+    }) => apiPut<null>(`/platform/templates/${encodeURIComponent(templateID)}/visibility`, { visibility, tenant_ids }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
   })
 }
 
@@ -643,20 +658,24 @@ export function useAddTemplate() {
   return useMutation({
     mutationFn: (body: { draft_id: string; template_type: number }) =>
       apiPost<null>('/platform/templates', body),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.templates })
-      void qc.invalidateQueries({ queryKey: qk.drafts })
-    },
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: qk.templates }),
+      qc.invalidateQueries({ queryKey: qk.drafts }),
+    ]),
   })
 }
 
 export function useDeleteTemplate() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (templateID: string) => apiDelete<null>(`/platform/templates/${templateID}`),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.templates })
+    mutationFn: (templateID: string) => apiDelete<null>(`/platform/templates/${encodeURIComponent(templateID)}`),
+    onSuccess: (_, templateID) => {
+      qc.setQueriesData<{ items: CodeTemplate[] }>({ queryKey: qk.templates }, (data) => data && ({
+        items: data.items.filter((template) => template.template_id !== templateID),
+      }))
     },
+    // The delete dialog explicitly refetches the affected type before offering a retry.
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates, refetchType: 'none' }),
   })
 }
 
@@ -699,10 +718,11 @@ export function useCustomerAccounts(filter: { phone?: string; limit: number; off
   })
 }
 
-export function usePlatformTenants(filter: { q?: string; status?: 0 | 1; limit: number; offset: number }) {
+export function usePlatformTenants(filter: { q?: string; status?: 0 | 1; limit: number; offset: number }, enabled = true) {
   return useQuery({
     queryKey: [...qk.platformTenants, filter],
     queryFn: ({ signal }) => apiGet<CustomerPage<PlatformTenantSummary>>('/tenants' + toQuery(filter), { signal }),
+    enabled,
   })
 }
 

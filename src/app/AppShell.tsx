@@ -76,7 +76,9 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
   const adminUsersActive = useMatch('/platform/admin-users') !== null
   const systemSettingsActive = useMatch('/platform/settings') !== null
   const publicSiteActive = useMatch('/platform/public-site') !== null
+  const templatesActive = useMatch('/platform/templates') !== null
   const settingsActive = systemSettingsActive || publicSiteActive
+  const responsiveNav = settingsActive || templatesActive
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const logout = useLogout()
 
@@ -88,11 +90,11 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
   }
 
   return (
-    <div className={cn('flex min-h-dvh bg-bg', settingsActive && 'max-sm:flex-col')}>
+    <div className={cn('flex min-h-dvh bg-bg', responsiveNav && 'max-sm:flex-col')}>
       <aside className={cn(
         'flex w-64 shrink-0 flex-col border-r border-border bg-surface',
         adminUsersActive && 'max-sm:w-[42vw]',
-        settingsActive && 'max-sm:w-full max-sm:border-r-0 max-sm:border-b',
+        responsiveNav && 'max-sm:w-full max-sm:border-r-0 max-sm:border-b',
       )}>
         <div className="flex items-center gap-2.5 px-3.5 py-4">
           <img
@@ -104,7 +106,7 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
             onError={brandIcon ? onBrandIconError : undefined}
           />
           <span className="min-w-0 truncate text-[13px] font-semibold text-fg" title={brandName}>{brandName}</span>
-          {settingsActive ? (
+          {responsiveNav ? (
             <Button
               variant="ghost"
               size="icon"
@@ -119,7 +121,7 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           ) : null}
         </div>
 
-        <div id="sidebar-navigation" className={cn(settingsActive && !mobileNavOpen && 'max-sm:hidden')}>
+        <div id="sidebar-navigation" className={cn(responsiveNav && !mobileNavOpen && 'max-sm:hidden')}>
           <RailSectionTitle>账号</RailSectionTitle>
           <AccountRail />
 
@@ -133,7 +135,7 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           </RailGroup>
 
           <RailSectionTitle>平台</RailSectionTitle>
-          <nav className={cn('space-y-0.5 px-2', settingsActive && 'max-sm:grid max-sm:grid-cols-2')}>
+          <nav className={cn('space-y-0.5 px-2', responsiveNav && 'max-sm:grid max-sm:grid-cols-2')}>
             <RailLink to="/platform/status" icon={<Activity />}>
               服务商状态
             </RailLink>
@@ -163,16 +165,18 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           </nav>
         </div>
 
-        <RailGroup title="平台设置" icon={<Settings className="size-4" aria-hidden />} active={settingsActive}>
-          <RailLink to="/platform/settings" icon={<SlidersHorizontal />}>
-            系统设置
-          </RailLink>
-          <RailLink to="/platform/public-site" icon={<Globe />}>
-            官网设置
-          </RailLink>
-        </RailGroup>
+        <div className={cn(templatesActive && !mobileNavOpen && 'max-sm:hidden')}>
+          <RailGroup title="平台设置" icon={<Settings className="size-4" aria-hidden />} active={settingsActive}>
+            <RailLink to="/platform/settings" icon={<SlidersHorizontal />}>
+              系统设置
+            </RailLink>
+            <RailLink to="/platform/public-site" icon={<Globe />}>
+              官网设置
+            </RailLink>
+          </RailGroup>
+        </div>
 
-        <div className="mt-auto flex items-center gap-1 border-t border-border px-2.5 py-2.5">
+        <div className={cn('mt-auto flex items-center gap-1 border-t border-border px-2.5 py-2.5', templatesActive && !mobileNavOpen && 'max-sm:hidden')}>
           <span className="min-w-0 flex-1 truncate text-[12px] text-muted" title={username}>
             {username}
           </span>
