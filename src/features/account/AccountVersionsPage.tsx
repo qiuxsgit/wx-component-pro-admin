@@ -95,7 +95,6 @@ export function AccountVersionsPage() {
   const release = useMPRelease(appid)
   const sync = useMPSync(appid)
 
-  const [commitOpen, setCommitOpen] = useState(false)
   const [auditOpen, setAuditOpen] = useState(false)
   const [revertOpen, setRevertOpen] = useState(false)
 
@@ -166,10 +165,17 @@ export function AccountVersionsPage() {
           emptyText="还没有上传过代码。"
           actions={
             <>
-              <Button size="sm" onClick={() => setCommitOpen(true)} disabled={!can.canCommit}>
-                <Upload />
-                {slots.data.trial ? '重新上传' : '上传代码'}
-              </Button>
+              <CommitDialog
+                key={appid}
+                appid={appid}
+                trialVersion={slots.data.trial?.user_version ?? null}
+                trigger={
+                  <Button size="sm" disabled={!can.canCommit}>
+                    <Upload />
+                    {slots.data.trial ? '重新上传' : '上传代码'}
+                  </Button>
+                }
+              />
               <Button
                 size="sm"
                 variant="outline"
@@ -283,7 +289,6 @@ export function AccountVersionsPage() {
         />
       )}
 
-      <CommitDialog appid={appid} open={commitOpen} onOpenChange={setCommitOpen} />
       <AuditDialog
         appid={appid}
         trial={slots.data.trial}

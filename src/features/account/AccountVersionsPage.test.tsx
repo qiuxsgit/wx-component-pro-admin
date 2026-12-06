@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -55,6 +56,9 @@ function stubApi(slots: Partial<MPSlots>) {
       if (url.includes('/versions')) {
         return json({ items: [], total: 0, limit: 20, offset: 0 })
       }
+      if (url.endsWith('/platform/templates')) {
+        return json({ items: [] })
+      }
       return json(null)
     }),
   )
@@ -79,6 +83,36 @@ function button(name: string): HTMLButtonElement {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('上传代码弹窗', () => {
+  it('直接显示扩展配置与多行版本说明，并提示当前体验版', async () => {
+    const user = userEvent.setup()
+    stubApi({ trial: version({ user_version: '1.4.6' }) })
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: '重新上传' }))
+    const dialog = within(screen.getByRole('dialog'))
+
+    expect(dialog.getByRole('textbox', { name: /扩展配置/ })).toBeVisible()
+    expect(dialog.getByText(/上传将覆盖当前体验版/)).toHaveTextContent('1.4.6')
+    const description = dialog.getByRole('textbox', { name: '版本说明' })
+    await user.type(description, '第一行{Enter}第二行')
+    expect(description).toHaveValue('第一行\n第二行')
+  })
+
+  it('首次上传不显示覆盖提示，空模板库时禁用上传', async () => {
+    const user = userEvent.setup()
+    stubApi({})
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: '上传代码' }))
+    const dialog = within(screen.getByRole('dialog'))
+
+    expect(await dialog.findByText(/代码模板库是空的/)).toBeVisible()
+    expect(dialog.queryByText(/上传将覆盖当前体验版/)).not.toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: '上传为体验版' })).toBeDisabled()
+  })
 })
 
 /**

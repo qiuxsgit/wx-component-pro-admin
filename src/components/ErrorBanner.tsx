@@ -34,7 +34,7 @@ export function ErrorBanner({
           ) : null}
         </div>
         {onRetry ? (
-          <Button variant="outline" size="sm" onClick={onRetry}>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             <RotateCw />
             重试
           </Button>
