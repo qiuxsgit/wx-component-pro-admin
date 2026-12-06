@@ -1,30 +1,47 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
-export type Theme = 'dark' | 'light'
+export type Theme = 'light' | 'system' | 'dark'
 
 const STORAGE_KEY = 'wxc-theme'
 
-function read(): Theme {
-  const attr = document.documentElement.dataset.theme
-  return attr === 'light' ? 'light' : 'dark'
+function readTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved === 'light' || saved === 'system') return saved
+  } catch {
+    /* 无法读取偏好时沿用默认深色 */
+  }
+  return 'dark'
 }
 
-/**
- * 明暗主题。深色是默认（设计 §7：深色优先的工程控制台）。
- * 首帧之前由 index.html 里的内联脚本定好，这里只负责切换与持久化。
- */
-export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(read)
+/** 首帧由 index.html 定好，应用运行期间监听系统外观并保存选择。 */
+export function useTheme() {
+  const [theme, setTheme] = useState(readTheme)
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
+    const { dataset } = document.documentElement
+    if (theme !== 'system') {
+      dataset.theme = theme
+      return
+    }
+
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => {
+      dataset.theme = system.matches ? 'dark' : 'light'
+    }
+    sync()
+    system.addEventListener('change', sync)
+    return () => system.removeEventListener('change', sync)
+  }, [theme])
+
+  function changeTheme(next: Theme) {
+    setTheme(next)
     try {
-      localStorage.setItem(STORAGE_KEY, theme)
+      localStorage.setItem(STORAGE_KEY, next)
     } catch {
       /* 隐私模式下写不进去，本次会话内仍然生效 */
     }
-  }, [theme])
+  }
 
-  const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [])
-  return [theme, toggle]
+  return [theme, changeTheme] as const
 }

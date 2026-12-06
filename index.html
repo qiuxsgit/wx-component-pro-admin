@@ -8,10 +8,10 @@
     <link rel="icon" type="image/svg+xml" href="/src/app/brand-mark.svg?no-inline" />
     <title>微信第三方平台</title>
     <script>
-      // 在首帧之前定主题，否则深色偏好的用户会先闪一下浅色。
-      // 默认深色（设计 §7：深色优先的工程控制台）。
+      // 首帧前应用已保存的外观偏好，避免切换时闪屏。
       try {
         var t = localStorage.getItem('wxc-theme')
+        if (t === 'system') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
         if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
       } catch (e) {
         /* 隐私模式下 localStorage 会抛错，保持默认深色即可 */

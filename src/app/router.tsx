@@ -24,6 +24,7 @@ import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
 import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
 import { SetupWizard } from '@/features/setup/SetupWizard'
 import { usePublicSite } from '@/lib/queries'
+import { useTheme, type Theme } from '@/lib/theme'
 import type { AuthIdentity } from '@/lib/types'
 
 import { AppShell } from './AppShell'
@@ -37,10 +38,12 @@ const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
 const TemplatesPage = lazy(() => import('@/features/platform/TemplatesPage')
   .then(({ TemplatesPage }) => ({ default: TemplatesPage })))
 
-function ProtectedLayout({ brandName, brandIcon, onBrandIconError }: {
+function ProtectedLayout({ brandName, brandIcon, onBrandIconError, theme, onThemeChange }: {
   brandName: string
   brandIcon?: string
   onBrandIconError: () => void
+  theme: Theme
+  onThemeChange: (theme: Theme) => void
 }) {
   return (
     <RequireSession>
@@ -51,6 +54,8 @@ function ProtectedLayout({ brandName, brandIcon, onBrandIconError }: {
           brandName={brandName}
           brandIcon={brandIcon}
           onBrandIconError={onBrandIconError}
+          theme={theme}
+          onThemeChange={onThemeChange}
         >
           <Suspense fallback={<Skeleton className="h-52 w-full" />}>
             <Outlet context={identity} />
@@ -72,6 +77,7 @@ function NotFound() {
 }
 
 export function AppRoutes() {
+  const [theme, changeTheme] = useTheme()
   const { data: site } = usePublicSite()
   const brandName = site?.platform_name || '微信第三方平台'
   const iconURL = site?.icon_url
@@ -123,7 +129,13 @@ export function AppRoutes() {
         />
 
         <Route element={
-          <ProtectedLayout brandName={brandName} brandIcon={brandIcon} onBrandIconError={() => setLoadedIcon(undefined)} />
+          <ProtectedLayout
+            brandName={brandName}
+            brandIcon={brandIcon}
+            onBrandIconError={() => setLoadedIcon(undefined)}
+            theme={theme}
+            onThemeChange={changeTheme}
+          />
         }>
           <Route index element={<Navigate to="/platform/status" replace />} />
           <Route path="platform/status" element={<PlatformStatusPage />} />

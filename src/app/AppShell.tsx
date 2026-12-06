@@ -1,4 +1,4 @@
-import { Activity, Boxes, Building2, ChevronDown, Globe, KeyRound, LogOut, Menu, MessageSquare, Moon, Radio, ScanSearch, Settings, ShieldCheck, SlidersHorizontal, Sun, UserPlus, Users } from 'lucide-react'
+import { Activity, Boxes, Building2, ChevronDown, Globe, KeyRound, LogOut, Menu, MessageSquare, Monitor, Moon, Radio, ScanSearch, Settings, ShieldCheck, SlidersHorizontal, Sun, UserPlus, Users } from 'lucide-react'
 import type * as React from 'react'
 import { useState } from 'react'
 import { NavLink, useMatch, useNavigate } from 'react-router-dom'
@@ -7,9 +7,15 @@ import brandMark from '@/app/brand-mark.svg?no-inline'
 import { AccountRail } from '@/components/AccountRail'
 import { Button } from '@/components/ui/button'
 import { useLogout } from '@/lib/queries'
-import { useTheme } from '@/lib/theme'
+import type { Theme } from '@/lib/theme'
 import type { AdminRole } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+const themeOptions = [
+  { value: 'light', label: '亮色', icon: Sun },
+  { value: 'system', label: '跟随系统', icon: Monitor },
+  { value: 'dark', label: '暗色', icon: Moon },
+] as const
 
 function RailSectionTitle({ children }: { children: React.ReactNode }) {
   return (
@@ -62,15 +68,16 @@ function RailGroup({ title, icon, active, children }: {
  * 账号区的页签按账号类型分（见 AccountLayout）：
  * 小程序五页、公众号两页 —— 本服务不做代公众号运营，给它画壳子只会误导人。
  */
-export function AppShell({ username, role, brandName, brandIcon, onBrandIconError, children }: {
+export function AppShell({ username, role, brandName, brandIcon, onBrandIconError, theme, onThemeChange, children }: {
   username: string
   role: AdminRole
   brandName: string
   brandIcon?: string
   onBrandIconError: () => void
+  theme: Theme
+  onThemeChange: (theme: Theme) => void
   children: React.ReactNode
 }) {
-  const [theme, toggleTheme] = useTheme()
   const navigate = useNavigate()
   const customersActive = useMatch('/customers/*') !== null
   const adminUsersActive = useMatch('/platform/admin-users') !== null
@@ -176,22 +183,31 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           </RailGroup>
         </div>
 
-        <div className={cn('mt-auto flex items-center gap-1 border-t border-border px-2.5 py-2.5', templatesActive && !mobileNavOpen && 'max-sm:hidden')}>
-          <span className="min-w-0 flex-1 truncate text-[12px] text-muted" title={username}>
+        <div className={cn('mt-auto flex flex-wrap items-center gap-1 border-t border-border px-2.5 py-2.5', templatesActive && !mobileNavOpen && 'max-sm:hidden')}>
+          <span className="min-w-12 flex-1 truncate text-[12px] text-muted" title={username}>
             {username}
           </span>
+          <div role="group" aria-label="外观主题" className="inline-flex shrink-0 rounded-full border border-border bg-raised p-0.5">
+            {themeOptions.map(({ value, label, icon: Icon }) => (
+              <Button
+                key={value}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-6 rounded-full aria-pressed:bg-accent aria-pressed:text-accent-fg aria-pressed:hover:bg-accent-hover sm:size-7"
+                onClick={() => onThemeChange(value)}
+                aria-label={label}
+                aria-pressed={theme === value}
+                title={label}
+              >
+                <Icon aria-hidden />
+              </Button>
+            ))}
+          </div>
           <Button
             variant="ghost"
             size="icon"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? '切换到明色主题' : '切换到深色主题'}
-            title={theme === 'dark' ? '切换到明色主题' : '切换到深色主题'}
-          >
-            {theme === 'dark' ? <Sun /> : <Moon />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
+            className="shrink-0 max-sm:size-7"
             onClick={onLogout}
             disabled={logout.isPending}
             aria-label="退出登录"

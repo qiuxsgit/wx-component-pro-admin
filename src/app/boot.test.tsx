@@ -199,6 +199,54 @@ describe('引导', () => {
   })
 })
 
+it('左栏按亮色、跟随系统、暗色排列，并保存所选模式', async () => {
+  const user = userEvent.setup()
+  const system = Object.assign(new EventTarget(), { matches: false })
+  vi.stubGlobal('matchMedia', () => system)
+  stubApi({
+    '/setup/status': { initialized: true },
+    '/auth/me': { username: 'ops', role: 'admin' },
+    '/authorizers': { items: [] },
+  })
+  localStorage.setItem('wxc-theme', 'dark')
+
+  try {
+    const page = renderAt('/unknown')
+    const control = await screen.findByRole('group', { name: '外观主题' })
+    const [light, followSystem, dark] = within(control).getAllByRole('button')
+    expect(light).toHaveAccessibleName('亮色')
+    expect(followSystem).toHaveAccessibleName('跟随系统')
+    expect(dark).toHaveAccessibleName('暗色')
+    expect(dark).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(light)
+    expect(light).toHaveAttribute('aria-pressed', 'true')
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+    expect(localStorage.getItem('wxc-theme')).toBe('light')
+
+    await user.click(followSystem)
+    expect(followSystem).toHaveAttribute('aria-pressed', 'true')
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+    system.matches = true
+    system.dispatchEvent(new Event('change'))
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(localStorage.getItem('wxc-theme')).toBe('system')
+
+    page.unmount()
+    renderAt('/unknown')
+    const restored = await screen.findByRole('button', { name: '跟随系统' })
+    expect(restored).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: '暗色' }))
+    system.matches = false
+    system.dispatchEvent(new Event('change'))
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+    expect(localStorage.getItem('wxc-theme')).toBe('dark')
+  } finally {
+    localStorage.removeItem('wxc-theme')
+    delete document.documentElement.dataset.theme
+  }
+})
+
 describe('小程序设置页签', () => {
   it('保存失败后保留补充文件并复用微信文件 ID', async () => {
     const authorizer = '/authorizers/wxmini0001'
