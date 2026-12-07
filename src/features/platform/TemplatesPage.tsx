@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Boxes, Globe, Inbox, Lock, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
+import { Boxes, Folder, Inbox, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { EmptyState } from '@/components/EmptyState'
@@ -16,19 +16,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { templateTypeLabel } from '@/lib/enums'
 import { formatUnixTime } from '@/lib/format'
-import { qk, useCodeTemplates, useDrafts } from '@/lib/queries'
-import type { CodeTemplate, TemplateDraft } from '@/lib/types'
+import { qk, useCodeTemplates, useDrafts, useTemplateImports, useTemplateProjects } from '@/lib/queries'
+import type { CodeTemplate, TemplateDraft, TemplateImport, TemplateProject } from '@/lib/types'
 
 import { DeleteTemplateDialog } from './DeleteTemplateDialog'
 import { TemplateDraftDialog } from './TemplateDraftDialog'
-import { TemplateVisibilityDialog } from './TemplateVisibilityDialog'
+import { TemplateImportDialog } from './TemplateImportDialog'
+import { TemplateProjectAssignmentDialog } from './TemplateProjectAssignmentDialog'
+import { TemplateProjectDialog } from './TemplateProjectDialog'
+import { TemplateProjectsPanel, TemplateProjectScope } from './TemplateProjectsPanel'
 
-const tableClass = 'table-fixed @max-[52rem]:block'
-const headerClass = 'bg-raised @max-[52rem]:sr-only'
-const bodyClass = '@max-[52rem]:block'
-const rowClass = '@max-[52rem]:grid @max-[52rem]:grid-cols-2 @max-[52rem]:gap-x-3 @max-[52rem]:gap-y-2.5 @max-[52rem]:p-3'
-const cellClass = '@max-[52rem]:block @max-[52rem]:p-0'
-const wideCellClass = cellClass + ' @max-[52rem]:col-span-2'
 const filterClass = 'h-9 max-w-full rounded-md border border-border-strong bg-bg px-2.5 text-[13px] text-fg focus-visible:outline-2 focus-visible:outline-accent'
 
 function TemplateIdentity({ version, id, label }: { version: string; id: string; label: string }) {
@@ -40,28 +37,11 @@ function TemplateIdentity({ version, id, label }: { version: string; id: string;
   )
 }
 
-function TemplateScope({ template }: { template: CodeTemplate }) {
-  const common = template.visibility === 1
-  const count = template.tenant_ids.length
-  const Icon = common ? Globe : Lock
-  return (
-    <>
-      <div className="flex items-center gap-1.5 font-medium @max-[52rem]:justify-end">
-        <Icon aria-hidden className="size-3.5" />
-        {common ? '通用' : '专用'}
-      </div>
-      <div className={common || count ? 'mt-0.5 text-xs text-muted' : 'mt-0.5 text-xs text-warn'}>
-        {common ? '所有租户可见' : count ? `已分配 ${count} 个租户` : '未分配'}
-      </div>
-    </>
-  )
-}
-
 function TemplateTime({ timestamp }: { timestamp: number }) {
   const [date, time] = formatUnixTime(timestamp).split(' ')
   return (
     <Mono className="text-xs text-muted">
-      {date}{time ? <> <span className="block @max-[52rem]:inline">{time}</span></> : null}
+      {date}{time ? <> <span className="block">{time}</span></> : null}
     </Mono>
   )
 }
@@ -69,6 +49,8 @@ function TemplateTime({ timestamp }: { timestamp: number }) {
 export function TemplatesPage() {
   const queryClient = useQueryClient()
   const drafts = useDrafts()
+  const projects = useTemplateProjects()
+  const imports = useTemplateImports()
   const ordinary = useCodeTemplates(0)
   const standard = useCodeTemplates(1)
   const [addingDraft, setAddingDraft] = useState<TemplateDraft | null>(null)
@@ -76,37 +58,48 @@ export function TemplatesPage() {
   const [tab, setTab] = useState('templates')
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState('all')
+  const [projectFilter, setProjectFilter] = useState('all')
+  const [projectEditor, setProjectEditor] = useState<TemplateProject | 'new' | null>(null)
+  const [pendingImport, setPendingImport] = useState<TemplateImport | null>(null)
+  const [showPending, setShowPending] = useState(false)
   const [type, setType] = useState('all')
   const [editing, setEditing] = useState<CodeTemplate | null>(null)
   const [notice, setNotice] = useState('')
   const rowTrigger = useRef<HTMLButtonElement>(null)
   const libraryTab = useRef<HTMLButtonElement>(null)
   const draftsTab = useRef<HTMLButtonElement>(null)
+  const projectsTab = useRef<HTMLButtonElement>(null)
 
   const templates = [...(ordinary.data ?? []), ...(standard.data ?? [])]
     .sort((a, b) => b.create_time - a.create_time)
   const term = search.trim().toLowerCase()
   const visible = templates.filter((template) => {
-    const matchesScope = scope === 'all' || (scope === 'common' && template.visibility === 1)
-      || (scope === 'private' && template.visibility === 2)
-      || (scope === 'unassigned' && template.visibility === 2 && template.tenant_ids.length === 0)
-    return matchesScope && (type === 'all' || type === String(template.template_type))
+    const { project } = template
+    const matchesScope = scope === 'all' || (scope === 'common' && project?.visibility === 1)
+      || (scope === 'private' && project?.visibility === 2)
+      || (scope === 'unassigned' && project?.visibility === 2 && project.tenants.length === 0)
+    return matchesScope && (projectFilter === 'all' || projectFilter === (project?.project_id ?? 'none')) && (type === 'all' || type === String(template.template_type))
       && (template.template_id.includes(term) || template.user_version.toLowerCase().includes(term))
   })
   const complete = ordinary.isSuccess && standard.isSuccess
   const loadingTemplates = ordinary.isPending || standard.isPending
-  const refreshing = tab === 'drafts' ? drafts.isFetching : ordinary.isFetching || standard.isFetching
+  const refreshing = tab === 'drafts' ? drafts.isFetching : tab === 'projects' ? projects.isFetching
+    : ordinary.isFetching || standard.isFetching || imports.isFetching
 
   function clearFilters() {
     setSearch('')
     setScope('all')
+    setProjectFilter('all')
     setType('all')
   }
 
   function refresh() {
     if (tab === 'drafts') {
       void drafts.refetch()
+    } else if (tab === 'projects') {
+      void projects.refetch()
     } else {
+      void imports.refetch()
       void ordinary.refetch()
       void standard.refetch()
     }
@@ -121,7 +114,7 @@ export function TemplatesPage() {
   function restoreFocus() {
     const trigger = rowTrigger.current
     if (trigger?.isConnected && !trigger.disabled) trigger.focus()
-    else (tab === 'drafts' ? draftsTab : libraryTab).current?.focus()
+    else (tab === 'drafts' ? draftsTab : tab === 'projects' ? projectsTab : libraryTab).current?.focus()
   }
 
   async function refreshTemplate(template: CodeTemplate) {
@@ -139,7 +132,7 @@ export function TemplatesPage() {
     <div>
       <PageHeader
         title={<span className="text-2xl">代码模板库</span>}
-        description="管理小程序代码模板，设置租户可见范围。"
+        description="管理小程序代码模板和模板项目的租户可见范围。"
         actions={
           <>
             <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
@@ -147,6 +140,11 @@ export function TemplatesPage() {
               刷新
             </Button>
             {tab === 'templates' ? <Button size="sm" onClick={browseDrafts}><Plus />从草稿添加</Button> : null}
+            {tab === 'projects' ? (
+              <Button size="sm" onClick={(event) => { rowTrigger.current = event.currentTarget; setProjectEditor('new') }}>
+                <Plus />新建项目
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -161,8 +159,35 @@ export function TemplatesPage() {
             <Inbox className="size-4" />草稿箱
             {drafts.isSuccess ? <Badge tone="neutral">{drafts.data.length}</Badge> : null}
           </TabsTrigger>
+          <TabsTrigger ref={projectsTab} value="projects" className="inline-flex items-center gap-1.5">
+            <Folder className="size-4" />模板项目
+            {projects.isSuccess ? <Badge tone="neutral">{projects.data.length}</Badge> : null}
+          </TabsTrigger>
         </TabsList>
 
+        {notice ? (
+          <Alert tone="ok" role="status" className="mt-4 flex items-center justify-between gap-2 py-2">
+            {notice}
+            <Button size="icon" variant="ghost" aria-label="关闭提示" onClick={() => { setNotice(''); restoreFocus() }}><X /></Button>
+          </Alert>
+        ) : null}
+
+        <TabsContent value="projects">
+          {projects.isPending ? <Skeleton className="h-40 w-full" /> : null}
+          {projects.isError ? <ErrorBanner title="模板项目加载失败" error={projects.error} onRetry={() => void projects.refetch()} /> : null}
+          {projects.isSuccess ? (
+            <TemplateProjectsPanel projects={projects.data}
+              onCreate={(trigger) => { rowTrigger.current = trigger; setProjectEditor('new') }}
+              onEdit={(project, trigger) => { rowTrigger.current = trigger; setProjectEditor(project) }}
+              onVersions={(project) => {
+                clearFilters()
+                setProjectFilter(project.project_id)
+                setNotice('')
+                setTab('templates')
+                libraryTab.current?.focus()
+              }} />
+          ) : null}
+        </TabsContent>
         <TabsContent value="templates">
           {ordinary.isError ? (
             <ErrorBanner title="普通模板加载失败" error={ordinary.error} onRetry={() => void ordinary.refetch()} />
@@ -170,10 +195,28 @@ export function TemplatesPage() {
           {standard.isError ? (
             <ErrorBanner title="标准模板加载失败" error={standard.error} onRetry={() => void standard.refetch()} />
           ) : null}
-          {notice ? (
-            <Alert tone="ok" role="status" className="mb-4 flex items-center justify-between gap-2 py-2">
-              {notice}
-              <Button size="icon" variant="ghost" aria-label="关闭提示" onClick={() => { setNotice(''); libraryTab.current?.focus() }}><X /></Button>
+          {projects.isError ? <ErrorBanner title="模板项目加载失败" error={projects.error} onRetry={() => void projects.refetch()} /> : null}
+          {imports.isError ? <ErrorBanner title="待确认归属加载失败" error={imports.error} onRetry={() => void imports.refetch()} /> : null}
+          {imports.data?.length ? (
+            <Alert tone="warn" className="mb-4">
+              <div className="flex items-center justify-between gap-2">
+                <span role="status">有 {imports.data.length} 条模板待确认归属</span>
+                <Button size="sm" variant="outline" aria-expanded={showPending} onClick={() => setShowPending(!showPending)}>
+                  {showPending ? '收起待确认' : '查看待确认'}
+                </Button>
+              </div>
+              {showPending ? (
+                <ul className="mt-2 divide-y divide-border" aria-label="待确认归属">
+                  {imports.data.map((item) => (
+                    <li key={item.import_id} className="flex items-center justify-between gap-2 py-2">
+                      <span><Mono>{item.user_version || '—'}</Mono> · {item.project?.name ?? item.project_id} · {item.wechat_confirmed ? '待确认归属' : '微信入库结果待核对'}</span>
+                      <Button size="sm" variant="outline" onClick={(event) => { rowTrigger.current = event.currentTarget; setPendingImport(item) }}>
+                        查看草稿 {item.draft_id}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </Alert>
           ) : null}
           <Card className="@container overflow-hidden">
@@ -190,6 +233,11 @@ export function TemplatesPage() {
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </div>
+                <select aria-label="筛选所属项目" className={filterClass} value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+                  <option value="all">全部项目</option>
+                  {(projects.data ?? []).map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
+                  <option value="none">未归项目</option>
+                </select>
                 <select aria-label="筛选可见范围" className={filterClass} value={scope} onChange={(event) => setScope(event.target.value)}>
                   <option value="all">全部可见范围</option>
                   <option value="common">通用</option>
@@ -207,45 +255,45 @@ export function TemplatesPage() {
               </span>
             </div>
             {visible.length ? (
-              <Table role="table" aria-label="代码模板" className={tableClass}>
-                <TableHeader role="rowgroup" className={headerClass}>
+              <Table role="table" aria-label="代码模板" className="table-fixed [&_td]:px-2 [&_th]:px-2">
+                <TableHeader role="rowgroup" className="bg-raised">
                   <TableRow role="row">
-                    <TableHead role="columnheader" scope="col" className="w-28">版本 / 模板 ID</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-24">版本 / 模板 ID</TableHead>
                     <TableHead role="columnheader" scope="col">版本说明</TableHead>
-                    <TableHead role="columnheader" scope="col" className="w-28">微信类型</TableHead>
-                    <TableHead role="columnheader" scope="col" className="w-36">租户可见范围</TableHead>
-                    <TableHead role="columnheader" scope="col" className="w-32">加入时间</TableHead>
-                    <TableHead role="columnheader" scope="col" className="w-44">操作</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-[5.25rem]">微信类型</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-24">所属项目</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-28">租户可见范围</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-24">加入时间</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-40">操作</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody role="rowgroup" className={bodyClass}>
+                <TableBody role="rowgroup">
                   {visible.map((template) => (
-                    <TableRow role="row" key={template.template_id} className={rowClass}>
-                      <TableCell role="cell" className={cellClass}>
+                    <TableRow role="row" key={template.template_id}>
+                      <TableCell role="cell" className="break-all">
                         <TemplateIdentity label="模板 ID" version={template.user_version} id={template.template_id} />
                       </TableCell>
-                      <TableCell role="cell" className={wideCellClass + ' break-words text-[13px]'}>{template.user_desc || '—'}</TableCell>
-                      <TableCell role="cell" className={cellClass}><Badge tone="neutral">{templateTypeLabel(template.template_type)}</Badge></TableCell>
-                      <TableCell role="cell" className={cellClass + ' text-[13px] @max-[52rem]:col-start-2 @max-[52rem]:row-start-1 @max-[52rem]:text-right'}>
-                        <TemplateScope template={template} />
-                      </TableCell>
-                      <TableCell role="cell" className={cellClass + ' @max-[52rem]:text-right'}>
+                      <TableCell role="cell" className="break-words text-[13px]">{template.user_desc || '—'}</TableCell>
+                      <TableCell role="cell"><Badge tone="neutral">{templateTypeLabel(template.template_type)}</Badge></TableCell>
+                      <TableCell role="cell" className="break-words text-[13px]">{template.project?.name ?? '未归项目'}</TableCell>
+                      <TableCell role="cell" className="text-[13px]"><TemplateProjectScope project={template.project} /></TableCell>
+                      <TableCell role="cell">
                         <TemplateTime timestamp={template.create_time} />
                       </TableCell>
-                      <TableCell role="cell" className={wideCellClass}>
-                        <div className="flex items-center gap-1 @max-[52rem]:justify-between">
+                      <TableCell role="cell">
+                        <div className="flex items-center gap-1">
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={template.template_type === 1 ? standard.isError : ordinary.isError}
-                            aria-label={`设置可见范围，模板 ${template.template_id}`}
+                            disabled={!projects.isSuccess || (template.template_type === 1 ? standard.isError : ordinary.isError)}
+                            aria-label={`设置所属项目，模板 ${template.template_id}`}
                             onClick={(event) => {
                               rowTrigger.current = event.currentTarget
                               setNotice('')
                               setEditing(template)
                             }}
                           >
-                            设置可见范围
+                            设置所属项目
                           </Button>
                           <Button
                             size="icon"
@@ -280,11 +328,6 @@ export function TemplatesPage() {
                 )}
               </div>
             ) : null}
-            {visible.length ? (
-              <div className="border-t border-border px-3 py-2.5 text-xs text-muted">
-                新加入的模板默认专用，分配租户后才会在对应租户的模板列表中显示。
-              </div>
-            ) : null}
           </Card>
         </TabsContent>
 
@@ -300,26 +343,27 @@ export function TemplatesPage() {
                 <p>在微信开发者工具中上传的代码草稿。</p>
                 <span>{drafts.data.length} 条草稿</span>
               </div>
-              <Table role="table" aria-label="代码草稿" className={tableClass}>
-                <TableHeader role="rowgroup" className={headerClass}>
+              <Table role="table" aria-label="代码草稿">
+                <TableHeader role="rowgroup" className="bg-raised">
                   <TableRow role="row">
                     <TableHead role="columnheader" scope="col" className="w-28">版本 / 草稿 ID</TableHead>
                     <TableHead role="columnheader" scope="col">版本说明</TableHead>
-                    <TableHead role="columnheader" scope="col" className="w-24">开发者</TableHead>
+                    <TableHead role="columnheader" scope="col" className="w-48">来源小程序</TableHead>
                     <TableHead role="columnheader" scope="col" className="w-32">上传时间</TableHead>
                     <TableHead role="columnheader" scope="col" className="w-44">操作</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody role="rowgroup" className={bodyClass}>
+                <TableBody role="rowgroup">
                   {drafts.data.map((draft) => (
-                    <TableRow role="row" key={draft.draft_id} className={rowClass}>
-                      <TableCell role="cell" className={wideCellClass}>
+                    <TableRow role="row" key={draft.draft_id}>
+                      <TableCell role="cell">
                         <TemplateIdentity label="草稿 ID" version={draft.user_version} id={draft.draft_id} />
                       </TableCell>
-                      <TableCell role="cell" className={wideCellClass + ' break-words text-[13px]'}>{draft.user_desc || '—'}</TableCell>
-                      <TableCell role="cell" className={cellClass + ' text-[13px] text-muted'}>{draft.developer || '—'}</TableCell>
-                      <TableCell role="cell" className={cellClass + ' @max-[52rem]:text-right'}><TemplateTime timestamp={draft.create_time} /></TableCell>
-                      <TableCell role="cell" className={wideCellClass}>
+                      <TableCell role="cell" className="break-words text-[13px]">{draft.user_desc || '—'}</TableCell>
+                      <TableCell role="cell" className="text-[13px] text-muted">{draft.source_miniprogram || '—'}
+                        {draft.source_miniprogram_appid ? <div className="mt-0.5 text-xs"><Mono>{draft.source_miniprogram_appid}</Mono></div> : null}</TableCell>
+                      <TableCell role="cell" ><TemplateTime timestamp={draft.create_time} /></TableCell>
+                      <TableCell role="cell">
                         <Button
                           size="sm"
                           variant="outline"
@@ -338,28 +382,42 @@ export function TemplatesPage() {
           ) : null}
         </TabsContent>
       </Tabs>
-      {editing ? (
-        <TemplateVisibilityDialog
-          key={editing.template_id}
-          template={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); setNotice('可见范围已保存。') }}
-          onRestoreFocus={restoreFocus}
+      {projectEditor ? (
+        <TemplateProjectDialog key={projectEditor === 'new' ? 'new' : projectEditor.project_id}
+          project={projectEditor === 'new' ? undefined : projectEditor}
+          onClose={() => setProjectEditor(null)} onRestoreFocus={restoreFocus}
+          onSaved={() => { setNotice(projectEditor === 'new' ? '模板项目已创建。' : '可见范围已保存。'); setProjectEditor(null) }}
         />
       ) : null}
+      {editing ? (
+        <TemplateProjectAssignmentDialog key={editing.template_id} template={editing} projects={projects.data ?? []}
+          onClose={() => setEditing(null)} onRestoreFocus={restoreFocus}
+          onSaved={() => { setEditing(null); setNotice('已保存模板所属项目。') }} />
+      ) : null}
       {addingDraft ? (
-        <TemplateDraftDialog
-          draft={addingDraft}
-          onClose={() => setAddingDraft(null)}
-          onRestoreFocus={restoreFocus}
-          onAdded={(templateType) => {
+        <TemplateDraftDialog draft={addingDraft} projects={projects.data} projectsError={projects.error}
+          retryProjects={() => void projects.refetch()} onClose={() => setAddingDraft(null)} onRestoreFocus={restoreFocus}
+          onAdded={(result, project) => {
             rowTrigger.current = libraryTab.current
             setAddingDraft(null)
             clearFilters()
             setTab('templates')
-            setNotice(`草稿已加入模板库（${templateTypeLabel(templateType)}）。新模板默认专用、未分配。`)
-          }}
-        />
+            if (result.status === 'bound') {
+              setNotice(`模板已加入「${result.project?.name ?? project.name}」。`)
+            } else {
+              setNotice('')
+              setShowPending(true)
+              setPendingImport(result)
+            }
+          }} />
+      ) : null}
+      {pendingImport ? (
+        <TemplateImportDialog key={pendingImport.import_id} item={pendingImport}
+          onClose={() => setPendingImport(null)} onRestoreFocus={restoreFocus}
+          onSettled={(result) => {
+            setPendingImport(null)
+            setNotice(result ? `已确认模板归属${result.project ? `「${result.project.name}」` : ''}。` : '待确认记录已结束，可以从草稿箱重新提交。')
+          }} />
       ) : null}
       {deleting ? (
         <DeleteTemplateDialog

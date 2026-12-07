@@ -8,11 +8,17 @@ import { Providers } from '@/app/Providers'
 import { AppRoutes } from '@/app/router'
 import { qk } from '@/lib/queries'
 
-const common = { template_id: '25', user_version: '1.4.5', template_type: 0, visibility: 1, tenant_ids: [] }
-const ordinary = { template_id: '17', user_version: '1.4.6', template_type: 0, visibility: 2, tenant_ids: [] }
-const unassigned = { template_id: '0', user_version: '1.4.6', template_type: 1, visibility: 2, tenant_ids: [] }
-const assigned = { template_id: '12', user_version: '1.4.6', template_type: 1, visibility: 2, tenant_ids: ['9007199254740993'] }
-const older = { template_id: '9', user_version: '1.4.2', template_type: 1, visibility: 2, tenant_ids: [] }
+const openProject = { project_id: '1', name: '会员中心', visibility: 1, tenants: [], template_count: 1 }
+const shopProject = {
+  project_id: '3', name: '商城', visibility: 2, template_count: 1,
+  tenants: [{ tenant_id: '9007199254740993', name: '商城客户' }],
+}
+const emptyProject = { project_id: '2', name: '活动报名', visibility: 2, tenants: [], template_count: 2 }
+const common = { template_id: '25', user_version: '1.4.5', template_type: 0, project: openProject }
+const ordinary = { template_id: '17', user_version: '1.4.6', template_type: 0, project: emptyProject }
+const unassigned = { template_id: '0', user_version: '1.4.6', template_type: 1, project: emptyProject }
+const assigned = { template_id: '12', user_version: '1.4.6', template_type: 1, project: shopProject }
+const older = { template_id: '9', user_version: '1.4.2', template_type: 1, project: null }
 
 const reply = (data: unknown) => new Response(JSON.stringify({ code: 200, data }))
 const failure = (message: string) => new Response(JSON.stringify({ code: 500, message }))
@@ -29,6 +35,8 @@ function renderTemplates(handle?: (url: URL, init?: RequestInit) => Response | P
       case '/authorizers': return reply({ items: [] })
       case '/platform/templates':
         return reply({ items: url.searchParams.get('template_type') === '1' ? [unassigned, assigned, older] : [ordinary, common] })
+      case '/platform/template-projects': return reply({ items: [openProject, emptyProject, shopProject] })
+      case '/platform/template-imports': return reply({ items: [] })
       case '/platform/drafts':
         return reply({ items: [{ draft_id: '0', user_version: '1.5.0', user_desc: '账单导出', developer: '长安', create_time: 1764998400 }] })
       default: return new Response(JSON.stringify({ code: 404, message: '请求未配置' }))
@@ -39,6 +47,15 @@ function renderTemplates(handle?: (url: URL, init?: RequestInit) => Response | P
   render(<Providers><AppRoutes />{children}</Providers>)
   return fetchMock
 }
+
+it('模板库显示所属项目，范围编辑集中在模板项目页签', async () => {
+  const user = userEvent.setup()
+  renderTemplates()
+  expect(await screen.findByRole('columnheader', { name: '所属项目' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /设置可见范围，模板/ })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('tab', { name: /模板项目/ }))
+  expect(await screen.findByRole('button', { name: '新建项目' })).toBeInTheDocument()
+})
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -93,13 +110,14 @@ it('可见范围保留跨页租户，搜索回车只查询，写入失败后可�
       const searched = url.searchParams.get('q') === '南山'
       return reply({ items: offset || searched ? [tenant] : [], total: searched ? 1 : 21, limit: 20, offset })
     }
-    if (url.pathname.endsWith('/templates/12/visibility') && init?.method === 'PUT') {
+    if (url.pathname.endsWith('/template-projects/3/visibility') && init?.method === 'PUT') {
       return write(JSON.parse(String(init.body)))
     }
   })
 
-  await user.click(await screen.findByRole('button', { name: '设置可见范围，模板 12' }))
-  const dialog = within(await screen.findByRole('dialog', { name: '设置可见范围' }))
+  await user.click(await screen.findByRole('tab', { name: /模板项目/ }))
+  await user.click(await screen.findByRole('button', { name: '设置可见范围，项目 商城' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '设置项目可见范围' }))
   expect(dialog.getByRole('button', { name: /移除.*9007199254740993/ })).toBeInTheDocument()
   await user.click(await dialog.findByRole('button', { name: '下一页' }))
   await user.click(await dialog.findByRole('checkbox', { name: /南山门店/ }))
@@ -107,9 +125,9 @@ it('可见范围保留跨页租户，搜索回车只查询，写入失败后可�
   await user.type(dialog.getByRole('searchbox'), '南山{Enter}')
   expect(await dialog.findByRole('checkbox', { name: /南山门店/ })).toBeChecked()
   expect(write).not.toHaveBeenCalled()
-  await user.click(dialog.getByRole('radio', { name: /通用模板/ }))
+  await user.click(dialog.getByRole('radio', { name: /通用/ }))
   expect(dialog.getByText(/清除原有 1 个租户的分配/)).toBeInTheDocument()
-  await user.click(dialog.getByRole('radio', { name: /专用模板/ }))
+  await user.click(dialog.getByRole('radio', { name: /专用/ }))
   expect(await dialog.findByRole('checkbox', { name: /南山门店/ })).toBeChecked()
 
   const body = { visibility: 2, tenant_ids: ['9007199254740993', '106'] }
@@ -121,7 +139,7 @@ it('可见范围保留跨页租户，搜索回车只查询，写入失败后可�
   expect(write.mock.calls).toEqual([[body], [body]])
 })
 
-it('模板 ID 0 切换为通用，等待重读后把焦点移到模板库页签', async () => {
+it('模板 ID 0 移动到通用项目，等待重读后把焦点移到模板库页签', async () => {
   const user = userEvent.setup()
   let finishWrite: ((response: Response) => void) | undefined
   const saving = new Promise<Response>((resolve) => { finishWrite = resolve })
@@ -133,28 +151,29 @@ it('模板 ID 0 切换为通用，等待重读后把焦点移到模板库页签'
   })
   renderTemplates((url, init) => {
     if (url.pathname.endsWith('/tenants')) return reply({ items: [], limit: 20, offset: 0, total: 0 })
-    if (url.pathname.endsWith('/templates/0/visibility') && init?.method === 'PUT') return write(JSON.parse(String(init.body)))
+    if (url.pathname.endsWith('/templates/0/project') && init?.method === 'PUT') return write(JSON.parse(String(init.body)))
     if (saved && url.searchParams.get('template_type') === '1') {
-      return reply({ items: [{ ...unassigned, visibility: 1 }, assigned, older] })
+      return reply({ items: [{ ...unassigned, project: openProject }, assigned, older] })
     }
   })
 
-  await screen.findByRole('button', { name: '设置可见范围，模板 0' })
+  await screen.findByRole('button', { name: '设置所属项目，模板 0' })
   await user.selectOptions(screen.getByLabelText('筛选可见范围'), 'unassigned')
-  await user.click(screen.getByRole('button', { name: '设置可见范围，模板 0' }))
-  const panel = within(screen.getByRole('dialog', { name: '设置可见范围' }))
-  await user.click(panel.getByRole('radio', { name: /通用模板/ }))
-  await user.click(panel.getByRole('button', { name: '保存可见范围' }))
+  await user.click(screen.getByRole('button', { name: '设置所属项目，模板 0' }))
+  const panel = within(screen.getByRole('dialog', { name: '设置所属项目' }))
+  await user.selectOptions(panel.getByLabelText('目标项目'), '1')
+  expect(panel.getByText(/所有租户可见，包括以后新建的租户/)).toBeInTheDocument()
+  await user.click(panel.getByRole('button', { name: '保存归属' }))
   await user.keyboard('{Escape}')
   expect(panel.getByRole('button', { name: '关闭' })).toBeDisabled()
-  expect(write).toHaveBeenCalledExactlyOnceWith({ visibility: 1, tenant_ids: [] })
+  expect(write).toHaveBeenCalledExactlyOnceWith({ project_id: '1', template_type: 1 })
   finishWrite?.(reply(null))
-  expect(await screen.findByText('可见范围已保存。')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '设置可见范围，模板 0' })).not.toBeInTheDocument()
+  expect(await screen.findByText('已保存模板所属项目。')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '设置所属项目，模板 0' })).not.toBeInTheDocument()
   await waitFor(() => expect(screen.getByRole('tab', { name: /模板库/ })).toHaveFocus())
 })
 
-it('草稿 ID 0 明确选择微信类型，重试成功后回到未筛选的模板库', async () => {
+it('草稿 ID 0 明确选择微信类型和项目，重试成功后回到未筛选的模板库', async () => {
   const user = userEvent.setup()
   let finishAdd: ((response: Response) => void) | undefined
   const adding = new Promise<Response>((resolve) => { finishAdd = resolve })
@@ -171,18 +190,20 @@ it('草稿 ID 0 明确选择微信类型，重试成功后回到未筛选的模�
   const dialog = within(screen.getByRole('dialog', { name: '加入模板库' }))
   expect(dialog.getByRole('button', { name: '确认加入' })).toBeDisabled()
   await user.click(dialog.getByRole('radio', { name: /标准模板/ }))
+  expect(dialog.getByRole('button', { name: '确认加入' })).toBeDisabled()
+  await user.selectOptions(dialog.getByLabelText('所属项目'), '3')
   await user.click(dialog.getByRole('button', { name: '确认加入' }))
   expect(await dialog.findByText('微信未接受草稿')).toBeInTheDocument()
   expect(dialog.getByRole('radio', { name: /标准模板/ })).toBeChecked()
   await user.click(dialog.getByRole('button', { name: '确认加入' }))
   await user.keyboard('{Escape}')
   expect(dialog.getByRole('button', { name: '关闭' })).toBeDisabled()
-  finishAdd?.(reply(null))
+  finishAdd?.(reply({ status: 'bound', project: shopProject }))
 
-  expect(await screen.findByText(/草稿已加入模板库.*未分配/)).toBeInTheDocument()
+  expect(await screen.findByText('模板已加入「商城」。')).toBeInTheDocument()
   expect(screen.getByRole('searchbox', { name: '搜索版本号或模板 ID' })).toHaveValue('')
   await waitFor(() => expect(screen.getByRole('tab', { name: /模板库/ })).toHaveFocus())
-  expect(write.mock.calls).toEqual([[{ draft_id: '0', template_type: 1 }], [{ draft_id: '0', template_type: 1 }]])
+  expect(write.mock.calls).toEqual([[{ draft_id: '0', draft_created_at: 1764998400, template_type: 1, project_id: '3' }], [{ draft_id: '0', draft_created_at: 1764998400, template_type: 1, project_id: '3' }]])
 })
 
 it.each(['present', 'absent', 'unknown'] as const)('模板 ID 0 删除失败后，按最新读取结果 %s 控制重试', async (state) => {
@@ -201,7 +222,7 @@ it.each(['present', 'absent', 'unknown'] as const)('模板 ID 0 删除失败后�
       if (writes === 2 || state === 'absent' || (state === 'unknown' && readsAfterDelete > 1)) return reply({ items: [assigned] })
       if (state === 'unknown') return failure('微信读取失败')
     }
-    if (url.searchParams.get('template_type') === '1') return reply({ items: [{ ...unassigned, tenant_ids: ['106'] }, assigned] })
+    if (url.searchParams.get('template_type') === '1') return reply({ items: [{ ...unassigned, project: shopProject }, assigned] })
   })
 
   await user.click(await screen.findByRole('button', { name: '删除模板 0' }))

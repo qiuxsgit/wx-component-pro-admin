@@ -432,6 +432,33 @@ export interface TemplateDraft {
 
 export type TemplateVisibility = 1 | 2
 
+export interface TemplateProject {
+  project_id: string
+  name: string
+  visibility: TemplateVisibility
+  tenants: { tenant_id: string; name: string }[]
+  template_count: number
+}
+
+export interface TemplateProjectScopeInput {
+  visibility: TemplateVisibility
+  tenant_ids: string[]
+}
+
+export interface TemplateImport {
+  import_id: string
+  draft_id: string
+  template_id: string | null
+  user_version: string
+  template_type: 0 | 1
+  project_id: string
+  project?: TemplateProject
+  status: 'bound' | 'pending'
+  wechat_confirmed: boolean
+  can_close: boolean
+  candidates?: CodeTemplate[]
+}
+
 export interface CodeTemplate {
   template_id: string
   user_version: string
@@ -444,8 +471,7 @@ export interface CodeTemplate {
   reason: string
   source_miniprogram: string
   source_miniprogram_appid: string
-  visibility: TemplateVisibility
-  tenant_ids: string[]
+  project: TemplateProject | null
 }
 
 // ---------------------------------------------------------------- 平台

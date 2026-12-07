@@ -21,11 +21,11 @@ export function DeleteTemplateDialog({ template, onClose, onDeleted, onRestoreFo
   const cancelButton = useRef<HTMLButtonElement>(null)
   const remove = useDeleteTemplate()
   const busy = remove.isPending || checking
-  const impact = template.visibility === 1
+  const impact = template.project?.visibility === 1
     ? '这是通用模板，所有租户将无法再选择。'
-    : template.tenant_ids.length
-      ? `已分配的 ${template.tenant_ids.length} 个租户将无法再选择此模板。`
-      : '此专用模板当前未分配租户。'
+    : template.project?.tenants.length
+      ? `已分配的 ${template.project.tenants.length} 个租户将无法再选择此模板。`
+      : '此模板当前对租户不可见。'
 
   async function refresh() {
     setChecking(true)

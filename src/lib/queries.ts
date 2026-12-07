@@ -42,7 +42,9 @@ import type {
   SystemSetting,
   SystemSettings,
   TemplateDraft,
-  TemplateVisibility,
+  TemplateImport,
+  TemplateProject,
+  TemplateProjectScopeInput,
   TokenAuditFilter,
   TokenAuditPage,
   TokenRefreshResult,
@@ -82,6 +84,8 @@ export const qk = {
   tokenAudit: (f: TokenAuditFilter) => ['platform', 'token-audit', f] as const,
   drafts: ['platform', 'drafts'] as const,
   templates: ['platform', 'templates'] as const,
+  templateProjects: ['platform', 'template-projects'] as const,
+  templateImports: ['platform', 'template-imports'] as const,
 }
 
 // ---------------------------------------------------------------- 引导与会话
@@ -652,25 +656,80 @@ export function useCodeTemplates(templateType?: 0 | 1) {
   })
 }
 
-export function useUpdateTemplateVisibility() {
+export function useTemplateProjects() {
+  return useQuery({
+    queryKey: qk.templateProjects,
+    queryFn: () => apiGet<{ items: TemplateProject[] }>('/platform/template-projects'),
+    select: (data) => data.items,
+  })
+}
+
+export function useTemplateImports() {
+  return useQuery({
+    queryKey: qk.templateImports,
+    queryFn: () => apiGet<{ items: TemplateImport[] }>('/platform/template-imports'),
+    select: (data) => data.items,
+  })
+}
+
+function useRefreshTemplateProjects() {
   const qc = useQueryClient()
+  return () => Promise.all([
+    qc.invalidateQueries({ queryKey: qk.templates }),
+    qc.invalidateQueries({ queryKey: qk.templateProjects }),
+  ])
+}
+
+export function useSaveTemplateProject() {
+  const refresh = useRefreshTemplateProjects()
   return useMutation({
-    mutationFn: ({ templateID, visibility, tenant_ids }: {
-      templateID: string
-      visibility: TemplateVisibility
-      tenant_ids: string[]
-    }) => apiPut<null>(`/platform/templates/${encodeURIComponent(templateID)}/visibility`, { visibility, tenant_ids }),
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
+    mutationFn: ({ project, scope, name }: { project?: TemplateProject; scope: TemplateProjectScopeInput; name: string }) =>
+      project
+        ? apiPut<TemplateProject>(`/platform/template-projects/${encodeURIComponent(project.project_id)}/visibility`, scope)
+        : apiPost<TemplateProject>('/platform/template-projects', { ...scope, name }),
+    onSuccess: refresh,
+  })
+}
+
+export function useAssignTemplateProject() {
+  const qc = useQueryClient()
+  const refresh = useRefreshTemplateProjects()
+  return useMutation({
+    mutationFn: ({ template, projectID }: { template: CodeTemplate; projectID: string }) =>
+      apiPut<null>(`/platform/templates/${encodeURIComponent(template.template_id)}/project`, {
+        project_id: projectID, template_type: template.template_type,
+      }),
+    onSettled: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: qk.templateImports })]),
   })
 }
 
 export function useAddTemplate() {
   const qc = useQueryClient()
+  const refresh = useRefreshTemplateProjects()
   return useMutation({
-    mutationFn: (body: { draft_id: string; template_type: number }) =>
-      apiPost<null>('/platform/templates', body),
+    mutationFn: (body: { draft_id: string; draft_created_at: number; template_type: 0 | 1; project_id: string }) =>
+      apiPost<TemplateImport>('/platform/templates', body),
     onSettled: () => Promise.all([
-      qc.invalidateQueries({ queryKey: qk.templates }),
+      refresh(),
+      qc.invalidateQueries({ queryKey: qk.drafts }),
+      qc.invalidateQueries({ queryKey: qk.templateImports }),
+    ]),
+  })
+}
+
+export function useResolveTemplateImport() {
+  const qc = useQueryClient()
+  const refresh = useRefreshTemplateProjects()
+  return useMutation({
+    mutationFn: ({ id, templateID, close }: { id: string; templateID?: string; close?: boolean }) => {
+      const path = `/platform/template-imports/${encodeURIComponent(id)}`
+      return close
+        ? apiDelete<TemplateImport | null>(path)
+        : apiPost<TemplateImport>(path + '/resolve', templateID ? { template_id: templateID } : {})
+    },
+    onSuccess: () => Promise.all([
+      refresh(),
+      qc.invalidateQueries({ queryKey: qk.templateImports }),
       qc.invalidateQueries({ queryKey: qk.drafts }),
     ]),
   })
@@ -686,7 +745,11 @@ export function useDeleteTemplate() {
       }))
     },
     // The delete dialog explicitly refetches the affected type before offering a retry.
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates, refetchType: 'none' }),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: qk.templates, refetchType: 'none' }),
+      qc.invalidateQueries({ queryKey: qk.templateProjects }),
+      qc.invalidateQueries({ queryKey: qk.templateImports }),
+    ]),
   })
 }
 

@@ -11,29 +11,30 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { usePlatformTenants, useUpdateTemplateVisibility } from '@/lib/queries'
-import type { CodeTemplate, TemplateVisibility } from '@/lib/types'
+import { usePlatformTenants, useSaveTemplateProject } from '@/lib/queries'
+import type { TemplateProject, TemplateVisibility } from '@/lib/types'
 
 const choiceClass = 'flex cursor-pointer items-start gap-2.5 rounded-md border border-border-strong p-3 has-[:checked]:border-accent has-[:checked]:bg-raised'
 const pageSize = 20
 
-export function TemplateVisibilityDialog({ template, onClose, onSaved, onRestoreFocus }: {
-  template: CodeTemplate
+export function TemplateProjectDialog({ project, onClose, onSaved, onRestoreFocus }: {
+  project?: TemplateProject
   onClose: () => void
-  onSaved: () => void
+  onSaved: (project: TemplateProject) => void
   onRestoreFocus: () => void
 }) {
-  const [visibility, setVisibility] = useState<TemplateVisibility>(template.visibility)
-  const [selected, setSelected] = useState(() => new Map<string, string>(template.tenant_ids.map((id) => [id, ''])))
+  const [name, setName] = useState('')
+  const [visibility, setVisibility] = useState<TemplateVisibility>(project?.visibility ?? 2)
+  const [selected, setSelected] = useState(() => new Map(project?.tenants.map((tenant) => [tenant.tenant_id, tenant.name]) ?? []))
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
   const scopeOptions = useRef<HTMLFieldSetElement>(null)
   const isCommon = visibility === 1
   const tenants = usePlatformTenants({ q: query, limit: pageSize, offset }, !isCommon)
-  const update = useUpdateTemplateVisibility()
-  const changed = visibility !== template.visibility || (!isCommon && (
-    selected.size !== template.tenant_ids.length || template.tenant_ids.some((id) => !selected.has(id))
-  ))
+  const update = useSaveTemplateProject()
+  const changed = project ? visibility !== project.visibility || (!isCommon && (
+    selected.size !== project.tenants.length || project.tenants.some((tenant) => !selected.has(tenant.tenant_id))
+  )) : Boolean(name.trim())
 
   function rememberTenantNames() {
     const page = tenants.data?.items ?? []
@@ -65,36 +66,44 @@ export function TemplateVisibilityDialog({ template, onClose, onSaved, onRestore
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !update.isPending) onClose() }}>
       <DialogContent
-        className="top-0 right-0 left-auto h-dvh max-h-none w-full translate-x-0 translate-y-0 rounded-none border-y-0 border-r-0 sm:w-[480px]"
+        className="max-w-[520px]"
         closeDisabled={update.isPending}
         onOpenAutoFocus={(event) => {
+          if (!project) return
           event.preventDefault()
           scopeOptions.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
         }}
         onCloseAutoFocus={(event) => { event.preventDefault(); onRestoreFocus() }}
       >
         <DialogHeader>
-          <DialogTitle className="text-lg">设置可见范围</DialogTitle>
-          <DialogDescription>版本 <Mono>{template.user_version || '—'}</Mono> · 模板 ID <Mono>{template.template_id}</Mono></DialogDescription>
+          <DialogTitle className="text-lg">{project ? '设置项目可见范围' : '新建模板项目'}</DialogTitle>
+          <DialogDescription>{project?.name ?? '项目范围适用于已有版本和以后加入的版本。'}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
+          {!project ? (
+            <div className="space-y-1.5">
+              <label htmlFor="template-project-name" className="text-[13px] font-semibold">项目名称</label>
+              <Input id="template-project-name" value={name} maxLength={40} placeholder="例如，商城"
+                onChange={(event) => setName(event.target.value)} disabled={update.isPending} />
+            </div>
+          ) : null}
           <fieldset ref={scopeOptions} disabled={update.isPending} className="space-y-2">
             <legend className="mb-2 text-[13px] font-semibold">租户可见范围</legend>
             <label className={choiceClass}>
               <input className="mt-1 accent-accent" type="radio" name="visibility" checked={!isCommon} onChange={() => setVisibility(2)} />
-              <span className="text-[13px]"><strong>专用模板</strong><span className="mt-0.5 block text-xs text-muted">仅分配的租户可见。未分配时，租户侧不显示。</span></span>
+              <span className="text-[13px]"><strong>专用</strong><span className="mt-0.5 block text-xs text-muted">仅分配的租户可见。未分配时，租户侧不显示。</span></span>
             </label>
             <label className={choiceClass}>
               <input className="mt-1 accent-accent" type="radio" name="visibility" checked={isCommon} onChange={() => setVisibility(1)} />
-              <span className="text-[13px]"><strong>通用模板</strong><span className="mt-0.5 block text-xs text-muted">所有租户可见，包括今后创建的租户。</span></span>
+              <span className="text-[13px]"><strong>通用</strong><span className="mt-0.5 block text-xs text-muted">所有租户可见，包括今后创建的租户。</span></span>
             </label>
           </fieldset>
 
-          {isCommon && template.visibility === 2 ? (
+          {isCommon && project?.visibility === 2 ? (
             <Alert tone="warn" className="flex items-start gap-2">
               <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {template.tenant_ids.length
-                ? `保存后所有租户都可见，并清除原有 ${template.tenant_ids.length} 个租户的分配。`
+              {project.tenants.length
+                ? `保存后所有租户都可见，并清除原有 ${project.tenants.length} 个租户的分配。`
                 : '保存后所有租户都可见。'}
             </Alert>
           ) : null}
@@ -159,20 +168,21 @@ export function TemplateVisibilityDialog({ template, onClose, onSaved, onRestore
                 </div>
               ) : null}
               <p className="text-xs text-muted">
-                {selected.size ? '停用的租户恢复启用后，可使用已分配的模板。' : '尚未选择租户。保存后，此模板在租户侧不显示。'}
+                {selected.size ? '停用的租户恢复启用后，可使用已分配的模板。' : '尚未选择租户。保存后，项目下的模板对租户不可见。'}
               </p>
             </fieldset>
           ) : null}
+          {project ? <p className="text-xs text-muted">保存后，范围将应用于项目下的 {project.template_count} 个版本和后续版本。</p> : null}
           {update.isError ? <ErrorBanner title="保存可见范围失败" error={update.error} /> : null}
         </DialogBody>
         <DialogFooter>
           <Button size="sm" variant="outline" onClick={onClose} disabled={update.isPending}>取消</Button>
           <Button size="sm" disabled={!changed || update.isPending} onClick={() => update.mutate({
-            templateID: template.template_id,
-            visibility,
-            tenant_ids: isCommon ? [] : [...selected.keys()],
+            project,
+            name: name.trim(),
+            scope: { visibility, tenant_ids: isCommon ? [] : [...selected.keys()] },
           }, { onSuccess: onSaved })}>
-            {update.isPending ? '保存中…' : '保存可见范围'}
+            {update.isPending ? '保存中…' : project ? '保存可见范围' : '创建项目'}
           </Button>
         </DialogFooter>
       </DialogContent>
