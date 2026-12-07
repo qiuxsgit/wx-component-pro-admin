@@ -1,11 +1,11 @@
-import { Activity, Boxes, Building2, ChevronDown, Globe, KeyRound, LogOut, Menu, MessageSquare, Monitor, Moon, Radio, ScanSearch, Settings, ShieldCheck, SlidersHorizontal, Sun, UserPlus, Users } from 'lucide-react'
-import type * as React from 'react'
-import { useState } from 'react'
-import { NavLink, useMatch, useNavigate } from 'react-router-dom'
+import { Boxes, Building2, Globe, KeyRound, LayoutDashboard, LogOut, MessageSquare, Monitor, Moon, Radio, ScanSearch, ShieldCheck, SlidersHorizontal, Sun, Users } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import brandMark from '@/app/brand-mark.svg?no-inline'
-import { AccountRail } from '@/components/AccountRail'
 import { Button } from '@/components/ui/button'
+import { PlatformStatusControl } from '@/features/platform/PlatformStatusControl'
 import { useLogout } from '@/lib/queries'
 import type { Theme } from '@/lib/theme'
 import type { AdminRole } from '@/lib/types'
@@ -17,57 +17,41 @@ const themeOptions = [
   { value: 'dark', label: '暗色', icon: Moon },
 ] as const
 
-function RailSectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="px-3.5 pt-5 pb-2 text-[11px] font-semibold tracking-wider text-faint uppercase">
-      {children}
-    </div>
-  )
-}
+const navigation = [
+  { label: '客户管理', links: [
+    { to: '/customers/accounts', label: '客户账号', icon: Users },
+    { to: '/customers/tenants', label: '工作空间', icon: Building2 },
+  ] },
+  { label: '平台运维', links: [
+    { to: '/platform/templates', label: '代码模板库', icon: Boxes },
+    { to: '/platform/callback-events', label: '回调流水', icon: Radio },
+    { to: '/platform/token-audit', label: '令牌流水', icon: KeyRound },
+    { to: '/platform/reconcile', label: '对账', icon: ScanSearch },
+  ] },
+  { label: '平台设置', links: [
+    { to: '/platform/settings', label: '系统设置', icon: SlidersHorizontal },
+    { to: '/platform/sms-providers', label: '短信供应商', icon: MessageSquare },
+    { to: '/platform/public-site', label: '官网设置', icon: Globe },
+  ] },
+]
 
-function RailLink({ to, icon, children }: { to: string; icon: React.ReactNode; children: React.ReactNode }) {
+const adminLink = { to: '/platform/admin-users', label: '平台管理员', icon: ShieldCheck }
+
+function RailLink({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
   return (
     <NavLink
       to={to}
-      className={({ isActive }) =>
-        cn(
-          'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors',
-          isActive ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
-        )
-      }
+      className={({ isActive }) => cn(
+        'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px]',
+        isActive ? 'bg-raised font-semibold text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
+      )}
     >
-      <span className="[&_svg]:size-4">{icon}</span>
-      {children}
+      <Icon className="size-4 shrink-0" aria-hidden />
+      {label}
     </NavLink>
   )
 }
 
-function RailGroup({ title, icon, active, children }: {
-  title: string
-  icon: React.ReactNode
-  active: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <details key={String(active)} open={active} className="group mt-4 px-2">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-semibold text-fg hover:bg-raised [&::-webkit-details-marker]:hidden">
-        {icon}
-        {title}
-        <ChevronDown className="ml-auto size-3.5 -rotate-90 text-muted group-open:rotate-0" aria-hidden />
-      </summary>
-      <nav aria-label={title} className="mt-0.5 ml-4 space-y-0.5 border-l border-border pl-2">
-        {children}
-      </nav>
-    </details>
-  )
-}
-
-/**
- * 工作台外壳：左栏常驻账号列表 + 平台区，右侧是主区（设计 §6，账号为主轴）。
- *
- * 账号区的页签按账号类型分（见 AccountLayout）：
- * 小程序五页、公众号两页 —— 本服务不做代公众号运营，给它画壳子只会误导人。
- */
 export function AppShell({ username, role, brandName, brandIcon, onBrandIconError, theme, onThemeChange, children }: {
   username: string
   role: AdminRole
@@ -76,117 +60,44 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
   onBrandIconError: () => void
   theme: Theme
   onThemeChange: (theme: Theme) => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   const navigate = useNavigate()
-  const customersActive = useMatch('/customers/*') !== null
-  const adminUsersActive = useMatch('/platform/admin-users') !== null
-  const systemSettingsActive = useMatch('/platform/settings') !== null
-  const publicSiteActive = useMatch('/platform/public-site') !== null
-  const templatesActive = useMatch('/platform/templates') !== null
-  const settingsActive = systemSettingsActive || publicSiteActive
-  const responsiveNav = settingsActive || templatesActive
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const { pathname } = useLocation()
   const logout = useLogout()
-
-  const onLogout = () => {
-    logout.mutate(undefined, {
-      // 无论服务端销毁成不成功都离开：Cookie 已被清，留在页面上只会一路 401。
-      onSettled: () => navigate('/login', { replace: true }),
-    })
-  }
+  const page = [...navigation.flatMap((group) => group.links), adminLink]
+    .find(({ to }) => pathname === to || pathname.startsWith(to + '/'))
 
   return (
-    <div className={cn('flex min-h-dvh bg-bg', responsiveNav && 'max-sm:flex-col')}>
-      <aside className={cn(
-        'flex w-64 shrink-0 flex-col border-r border-border bg-surface',
-        adminUsersActive && 'max-sm:w-[42vw]',
-        responsiveNav && 'max-sm:w-full max-sm:border-r-0 max-sm:border-b',
-      )}>
-        <div className="flex items-center gap-2.5 px-3.5 py-4">
+    <div className="flex min-h-dvh min-w-[64rem] bg-bg">
+      <aside className="flex w-[12.375rem] shrink-0 flex-col border-r border-border bg-surface">
+        <NavLink to="/" aria-label={brandName + '首页'} className="flex h-[3.25rem] items-center gap-2.5 border-b border-border px-3.5">
           <img
             src={brandIcon ?? brandMark}
             alt=""
-            width={28}
-            height={28}
-            className="size-7 shrink-0 object-contain"
+            width={26}
+            height={26}
+            className="size-[1.625rem] shrink-0 object-contain"
             onError={brandIcon ? onBrandIconError : undefined}
           />
           <span className="min-w-0 truncate text-[13px] font-semibold text-fg" title={brandName}>{brandName}</span>
-          {responsiveNav ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="ml-auto sm:hidden"
-              aria-label="管理端导航"
-              aria-expanded={mobileNavOpen}
-              aria-controls="sidebar-navigation"
-              onClick={() => setMobileNavOpen((open) => !open)}
-            >
-              <Menu />
-            </Button>
-          ) : null}
-        </div>
+        </NavLink>
 
-        <div id="sidebar-navigation" className={cn(responsiveNav && !mobileNavOpen && 'max-sm:hidden')}>
-          <RailSectionTitle>账号</RailSectionTitle>
-          <AccountRail />
-
-          <RailGroup title="客户管理" icon={<Users className="size-4" aria-hidden />} active={customersActive}>
-            <RailLink to="/customers/accounts" icon={<Users />}>
-              客户账号
-            </RailLink>
-            <RailLink to="/customers/tenants" icon={<Building2 />}>
-              租户管理
-            </RailLink>
-          </RailGroup>
-
-          <RailSectionTitle>平台</RailSectionTitle>
-          <nav className={cn('space-y-0.5 px-2', responsiveNav && 'max-sm:grid max-sm:grid-cols-2')}>
-            <RailLink to="/platform/status" icon={<Activity />}>
-              服务商状态
-            </RailLink>
-            <RailLink to="/platform/authorize" icon={<UserPlus />}>
-              授权新账号
-            </RailLink>
-            <RailLink to="/platform/templates" icon={<Boxes />}>
-              代码模板库
-            </RailLink>
-            <RailLink to="/platform/callback-events" icon={<Radio />}>
-              回调流水
-            </RailLink>
-            <RailLink to="/platform/token-audit" icon={<KeyRound />}>
-              令牌流水
-            </RailLink>
-            <RailLink to="/platform/reconcile" icon={<ScanSearch />}>
-              对账
-            </RailLink>
-            <RailLink to="/platform/sms-providers" icon={<MessageSquare />}>
-              短信供应商
-            </RailLink>
-            {role === 'owner' ? (
-              <RailLink to="/platform/admin-users" icon={<ShieldCheck />}>
-                平台管理员
-              </RailLink>
-            ) : null}
+        <div className="space-y-3 px-2.5 py-3">
+          <nav aria-label="首页">
+            <RailLink to="/" icon={LayoutDashboard} label="数据看板" />
           </nav>
+          {navigation.map(({ label, links }) => (
+            <nav key={label} aria-label={label} className="space-y-0.5">
+              <div className="px-2.5 pb-0.5 text-xs font-semibold text-muted">{label}</div>
+              {links.map((link) => <RailLink key={link.to} {...link} />)}
+              {label === '平台设置' && role === 'owner' ? <RailLink {...adminLink} /> : null}
+            </nav>
+          ))}
         </div>
 
-        <div className={cn(templatesActive && !mobileNavOpen && 'max-sm:hidden')}>
-          <RailGroup title="平台设置" icon={<Settings className="size-4" aria-hidden />} active={settingsActive}>
-            <RailLink to="/platform/settings" icon={<SlidersHorizontal />}>
-              系统设置
-            </RailLink>
-            <RailLink to="/platform/public-site" icon={<Globe />}>
-              官网设置
-            </RailLink>
-          </RailGroup>
-        </div>
-
-        <div className={cn('mt-auto flex flex-wrap items-center gap-1 border-t border-border px-2.5 py-2.5', templatesActive && !mobileNavOpen && 'max-sm:hidden')}>
-          <span className="min-w-12 flex-1 truncate text-[12px] text-muted" title={username}>
-            {username}
-          </span>
+        <div className="mt-auto flex items-center gap-1 border-t border-border px-2 py-2.5">
+          <span className="min-w-0 flex-1 truncate text-[12px] text-muted" title={username}>{username}</span>
           <div role="group" aria-label="外观主题" className="inline-flex shrink-0 rounded-full border border-border bg-raised p-0.5">
             {themeOptions.map(({ value, label, icon: Icon }) => (
               <Button
@@ -194,7 +105,7 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-6 rounded-full aria-pressed:bg-accent aria-pressed:text-accent-fg aria-pressed:hover:bg-accent-hover sm:size-7"
+                className="size-6 rounded-full aria-pressed:bg-accent aria-pressed:text-accent-fg aria-pressed:hover:bg-accent-hover"
                 onClick={() => onThemeChange(value)}
                 aria-label={label}
                 aria-pressed={theme === value}
@@ -207,8 +118,8 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0 max-sm:size-7"
-            onClick={onLogout}
+            className="size-7 shrink-0"
+            onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login', { replace: true }) })}
             disabled={logout.isPending}
             aria-label="退出登录"
             title="退出登录"
@@ -218,9 +129,13 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1">
-        <div className="px-3 py-6 sm:px-4">{children}</div>
-      </main>
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex h-[3.25rem] items-center justify-between gap-4 border-b border-border bg-surface px-[1.375rem]">
+          <PlatformStatusControl />
+          <span className="truncate text-xs font-semibold text-muted">{pathname === '/' ? '首页' : page?.label}</span>
+        </header>
+        <main className="px-[1.375rem] pt-5 pb-8">{children}</main>
+      </div>
     </div>
   )
 }

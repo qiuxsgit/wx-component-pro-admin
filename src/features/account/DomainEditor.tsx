@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Mono } from '@/components/Mono'
@@ -133,6 +133,7 @@ function DomainValues({
 }
 
 export function DomainEditor({ appid }: { appid: string }) {
+  const { search } = useLocation()
   const query = useMPDomains(appid)
   const [open, setOpen] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -162,7 +163,7 @@ export function DomainEditor({ appid }: { appid: string }) {
           {domains && <>
             {!effective ? <Alert tone="idle">微信暂未返回生效域名。可刷新状态重试。</Alert>
               : pending ? <Alert tone="warn">部分已保存的域名尚未出现在生效列表中。发布新版后可刷新复核。
-                <Link className="ml-2 text-accent underline-offset-4 hover:underline" to={`/accounts/${appid}/versions`}>查看版本与发布</Link>
+                <Link className="ml-2 text-accent underline-offset-4 hover:underline" to={{ pathname: '../versions', search }}>查看版本与发布</Link>
               </Alert>
                 : extra ? <Alert tone="idle">生效列表包含当前保存列表以外的域名。</Alert>
                   : configured && <Alert tone="ok">微信已保存的配置与生效域名一致。</Alert>}

@@ -1,6 +1,22 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
+.dashboard-users { --dashboard-series: var(--chart-users); }
+.dashboard-workspaces { --dashboard-series: var(--chart-workspaces); }
+.dashboard-authorizers { --dashboard-series: var(--chart-authorizers); }
+.dashboard-service { --dashboard-series: var(--chart-service); }
+.dashboard-unknown { --dashboard-series: var(--text-muted); }
+
+.dashboard-kpi {
+  background: linear-gradient(112deg, color-mix(in srgb, var(--dashboard-series) 14%, var(--surface)), var(--surface) 86%);
+  border-color: color-mix(in srgb, var(--dashboard-series) 23%, var(--border));
+}
+
+.dashboard-kpi-icon {
+  color: var(--dashboard-series);
+  background-color: color-mix(in srgb, var(--dashboard-series) 14%, var(--surface));
+}
+
 /*
  * 把 tokens.css 的变量映射成 Tailwind 工具类。
  * inline 的意思是生成的类直接引用 var(--x)，所以切 data-theme 时无需重建样式。

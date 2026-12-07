@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AccountAuditsPage } from '@/features/account/AccountAuditsPage'
 import { AccountDispatchPage } from '@/features/account/AccountDispatchPage'
 import { AccountFuncInfoPage } from '@/features/account/AccountFuncInfoPage'
-import { AccountLayout } from '@/features/account/AccountLayout'
+import { WorkspaceAccountLayout } from '@/features/account/AccountLayout'
 import { AccountOverviewPage } from '@/features/account/AccountOverviewPage'
 import { AccountSettingsPage } from '@/features/account/AccountSettingsPage'
 import { AccountVersionsPage } from '@/features/account/AccountVersionsPage'
@@ -15,10 +15,9 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { CustomerAccountsPage } from '@/features/customers/CustomerAccountsPage'
 import { TenantDetailPage } from '@/features/customers/TenantDetailPage'
 import { TenantsPage } from '@/features/customers/TenantsPage'
-import { AuthorizePage } from '@/features/platform/AuthorizePage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
+import { DashboardPage } from '@/features/platform/DashboardPage'
 import { PlatformAdminUsersPage } from '@/features/platform/PlatformAdminUsersPage'
-import { PlatformStatusPage } from '@/features/platform/PlatformStatusPage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
 import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
 import { TokenAuditPage } from '@/features/platform/TokenAuditPage'
@@ -137,11 +136,11 @@ export function AppRoutes() {
             onThemeChange={changeTheme}
           />
         }>
-          <Route index element={<Navigate to="/platform/status" replace />} />
-          <Route path="platform/status" element={<PlatformStatusPage />} />
+          <Route index element={<DashboardPage />} />
+          <Route path="platform/status" element={<Navigate to="/" replace />} />
           <Route path="platform/callback-events" element={<CallbackEventsPage />} />
           <Route path="platform/token-audit" element={<TokenAuditPage />} />
-          <Route path="platform/authorize" element={<AuthorizePage />} />
+          <Route path="platform/authorize" element={<Navigate to="/" replace />} />
           <Route path="platform/templates" element={<TemplatesPage />} />
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
@@ -151,7 +150,8 @@ export function AppRoutes() {
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />
           <Route path="customers/tenants" element={<TenantsPage />} />
           <Route path="customers/tenants/:tid" element={<TenantDetailPage />} />
-          <Route path="accounts/:appid" element={<AccountLayout />}>
+          <Route path="accounts/*" element={<Navigate to="/customers/tenants" replace />} />
+          <Route path="customers/tenants/:tid/authorizers/:appid" element={<WorkspaceAccountLayout />}>
             <Route index element={<AccountOverviewPage />} />
             <Route path="versions" element={<AccountVersionsPage />} />
             <Route path="audits" element={<AccountAuditsPage />} />

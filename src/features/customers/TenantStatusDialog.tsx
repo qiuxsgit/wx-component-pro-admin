@@ -39,21 +39,21 @@ export function TenantStatusDialog({
     >
       <DialogTrigger asChild>
         <Button variant={disabling ? 'outline' : 'default'} size="sm">
-          {action}租户
+          {action}工作空间
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{action}租户</DialogTitle>
+          <DialogTitle>{action}工作空间</DialogTitle>
           <DialogDescription>
             {disabling
-              ? '成员将无法访问此租户。微信回调、令牌刷新和事件转发照常运行。'
-              : '租户成员将恢复对此租户的访问。'}
+              ? '成员将无法访问此工作空间。微信回调、令牌刷新和事件转发照常运行。'
+              : '工作空间成员将恢复对此工作空间的访问。'}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
           <p className="mb-3 text-sm text-fg">{name}</p>
-          {update.isError ? <ErrorBanner title={action + '租户失败'} error={update.error} /> : null}
+          {update.isError ? <ErrorBanner title={action + '工作空间失败'} error={update.error} /> : null}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" size="sm" disabled={update.isPending} onClick={() => setOpen(false)}>

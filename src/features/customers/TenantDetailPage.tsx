@@ -44,7 +44,7 @@ const permissionNames: Record<string, string> = {
   'token.refresh': '刷新微信账号令牌',
 }
 
-function TenantDetails({ tenant }: { tenant: PlatformTenantDetail }) {
+function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; search: string }) {
   const [tab, setTab] = useState('authorizers')
   const resetPhones = useResetPhoneDisplay()
 
@@ -71,14 +71,14 @@ function TenantDetails({ tenant }: { tenant: PlatformTenantDetail }) {
       </Card>
       <Card>
         <Tabs value={tab} onValueChange={changeTab}>
-          <TabsList aria-label="租户详情" className="px-2">
-            <TabsTrigger value="authorizers">授权方</TabsTrigger>
+          <TabsList aria-label="工作空间详情" className="px-2">
+            <TabsTrigger value="authorizers">微信账号</TabsTrigger>
             <TabsTrigger value="members">成员</TabsTrigger>
             <TabsTrigger value="permissions">角色权限</TabsTrigger>
           </TabsList>
           <TabsContent value="authorizers" className="pt-0">
             {tenant.authorizers.length === 0 ? (
-              <div className="p-3"><EmptyState title="暂无授权方" /></div>
+              <div className="p-3"><EmptyState title="暂无微信账号" /></div>
             ) : (
               <Table>
                 <TableHeader>
@@ -87,17 +87,23 @@ function TenantDetails({ tenant }: { tenant: PlatformTenantDetail }) {
                     <TableHead>AppID</TableHead>
                     <TableHead>类型</TableHead>
                     <TableHead>状态</TableHead>
+                    <TableHead>操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {tenant.authorizers.map((authorizer) => {
                     const status = authStatusView(authorizer.auth_status)
+                    const link = {
+                      pathname: `/customers/tenants/${encodeURIComponent(tenant.tenant_id)}/authorizers/${encodeURIComponent(authorizer.appid)}`,
+                      search,
+                    }
                     return (
                       <TableRow key={authorizer.appid}>
-                        <TableCell>{authorizer.nick_name || '—'}</TableCell>
+                        <TableCell><Link className="font-medium hover:underline" to={link}>{authorizer.nick_name || '未命名账号'}</Link></TableCell>
                         <TableCell><Mono>{authorizer.appid}</Mono></TableCell>
                         <TableCell className="whitespace-nowrap">{accountTypeLabel(authorizer.account_type)}</TableCell>
                         <TableCell className="whitespace-nowrap"><StatusPill {...status} /></TableCell>
+                        <TableCell><Link className="text-accent hover:underline" to={link}>查看账号</Link></TableCell>
                       </TableRow>
                     )
                   })}
@@ -161,16 +167,16 @@ export function TenantDetailPage() {
     <div>
       <Button asChild variant="link" size="sm" className="mb-2 px-0">
         <Link to={{ pathname: '/customers/tenants', search }}>
-          <ArrowLeft />返回租户管理
+          <ArrowLeft />返回工作空间
         </Link>
       </Button>
       {query.isPending ? <Skeleton className="h-24" /> : null}
       {query.isError ? (
-        <ErrorBanner title="加载租户详情失败" error={query.error} onRetry={() => void query.refetch()} />
+        <ErrorBanner title="加载工作空间详情失败" error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.data ? (
         <PhoneDisplayScope key={tid + search}>
-          <TenantDetails tenant={query.data} />
+          <TenantDetails tenant={query.data} search={search} />
         </PhoneDisplayScope>
       ) : null}
     </div>

@@ -110,6 +110,26 @@ export interface PlatformStatus {
   cache_ok: boolean
 }
 
+export type DashboardDays = 7 | 30
+
+export interface DashboardCounts {
+  users: number
+  workspaces: number
+  authorizers: number
+}
+
+export interface DashboardData {
+  totals: DashboardCounts
+  account_types: {
+    mini_programs: number
+    mini_games: number
+    official_accounts: number
+    service_accounts: number
+    unknown: number
+  }
+  series: Array<DashboardCounts & { date: string }>
+}
+
 /**
  * 人工作废令牌并重新取号的结果。
  *
@@ -429,12 +449,6 @@ export interface CodeTemplate {
 }
 
 // ---------------------------------------------------------------- 平台
-
-export interface AuthURLResult {
-  url: string
-  kind: string
-  auth_type: number
-}
 
 export interface ReconcileGroup {
   /** 服务端给的标签文案，前端原样显示——四类里有两类语义相反，不许改写。 */

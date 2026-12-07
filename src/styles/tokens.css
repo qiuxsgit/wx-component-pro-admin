@@ -42,6 +42,11 @@
   --idle-bg: var(--surface-raised);
   --idle-bd: var(--border);
 
+  --chart-users: #83a7ff;
+  --chart-workspaces: #43d6ca;
+  --chart-authorizers: #bd9aff;
+  --chart-service: #fa92c6;
+
   --ring: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
@@ -72,4 +77,9 @@
   --idle: var(--text-muted);
   --idle-bg: var(--surface-raised);
   --idle-bd: var(--border);
+
+  --chart-users: #315ee8;
+  --chart-workspaces: #087f83;
+  --chart-authorizers: #7846d4;
+  --chart-service: #b63e7d;
 }

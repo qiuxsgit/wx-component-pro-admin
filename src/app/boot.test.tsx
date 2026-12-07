@@ -146,7 +146,8 @@ describe('引导', () => {
     expect(screen.queryByText('初始化 wx-component-pro')).not.toBeInTheDocument()
   })
 
-  it('已登录时根路径重定向到服务商状态页并渲染左栏', async () => {
+  it('已登录时首页显示数据看板和可打开的顶栏状态', async () => {
+    const user = userEvent.setup()
     stubApi({
       '/setup/status': { initialized: true },
       '/auth/me': { username: 'ops' },
@@ -174,14 +175,28 @@ describe('引导', () => {
 
     renderAt('/')
 
-    // 左栏账号 + 主区页面标题都出来了才算真的进了工作台。
-    expect(await screen.findByText('测试小程序')).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: '服务商状态' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '数据看板' })).toBeInTheDocument()
+    expect(screen.queryByText('测试小程序')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '授权新账号' })).not.toBeInTheDocument()
     expect(screen.getByText('ops')).toBeInTheDocument()
-    // ticket 还没到：等待态必须显式说出来，否则会被当成配错了（设计 §5.2）。
-    expect(
-      await screen.findByText(/正在等待微信推送 component_verify_ticket/),
-    ).toBeInTheDocument()
+    const trigger = await screen.findByRole('button', { name: /服务商状态.*待就绪/ })
+    await user.click(trigger)
+    const status = screen.getByRole('dialog', { name: '服务商状态' })
+    expect(within(status).getByText(/正在等待微信推送/)).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(trigger).toHaveFocus()
+  })
+
+  it('工作空间与微信账号不匹配时不读取账号详情', async () => {
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': { username: 'ops' },
+      '/tenants/17': { tenant_id: '17', name: '青禾零售', authorizers: [] },
+    })
+    renderAt('/customers/tenants/17/authorizers/wxmini0001/versions')
+
+    expect(await screen.findByText('此工作空间没有这个微信账号')).toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/authorizers/wxmini0001'))).toBe(false)
   })
 
   it('setup/status 本身失败时给出可重试的连接失败页，不白屏', async () => {
@@ -248,6 +263,9 @@ it('左栏按亮色、跟随系统、暗色排列，并保存所选模式', asyn
 })
 
 describe('小程序设置页签', () => {
+  const accountPath = '/customers/tenants/17/authorizers/wxmini0001'
+  const workspace = { tenant_id: '17', name: '青禾零售', authorizers: [{ appid: 'wxmini0001' }] }
+
   it('保存失败后保留补充文件并复用微信文件 ID', async () => {
     const authorizer = '/authorizers/wxmini0001'
     const privacy = {
@@ -257,6 +275,7 @@ describe('小程序设置页签', () => {
     stubApi({
       '/setup/status': { initialized: true }, '/auth/me': { username: 'ops' },
       '/authorizers': { items: [] },
+      '/tenants/17': workspace,
       [authorizer]: { appid: 'wxmini0001', account_type: 2, auth_status: 1 },
       [authorizer + '/privacy']: privacy,
     })
@@ -281,7 +300,7 @@ describe('小程序设置页签', () => {
     }))
 
     const user = userEvent.setup()
-    renderAt('/accounts/wxmini0001/privacy')
+    renderAt(accountPath + '/privacy')
     await user.click(await screen.findByRole('tab', { name: '开发版' }))
     await user.click(await screen.findByRole('button', { name: '编辑开发版指引' }))
     const dialog = screen.getByRole('dialog')
@@ -307,11 +326,12 @@ describe('小程序设置页签', () => {
     stubApi({
       '/setup/status': { initialized: true }, '/auth/me': { username: 'ops' },
       '/authorizers': { items: [] },
+      '/tenants/17': workspace,
       '/authorizers/wxmini0001': { appid: 'wxmini0001', account_type: 2, auth_status: 1 },
       '/authorizers/wxmini0001/domain': { configured: empty, effective: empty },
       '/authorizers/wxmini0001/privacy': { owner_setting: {}, privacy_list: [], privacy_desc: [], setting_list: [] },
     })
-    renderAt(`/accounts/wxmini0001/${path}`)
+    renderAt(`${accountPath}/${path}`)
 
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: path === 'privacy' ? '隐私' : title })).toHaveAttribute('aria-current', 'page')
@@ -322,9 +342,9 @@ describe('小程序设置页签', () => {
 describe('客户管理入口', () => {
   it.each([
     ['/customers/accounts', '客户账号', '客户账号'],
-    ['/customers/tenants', '租户管理', '租户管理'],
-    ['/customers/tenants/1048', '租户管理', '栖岸测试租户'],
-  ])('进入 %s 时展开客户管理并选中所属菜单', async (path, link, title) => {
+    ['/customers/tenants', '工作空间', '工作空间'],
+    ['/customers/tenants/1048', '工作空间', '栖岸测试租户'],
+  ])('进入 %s 时选中客户管理下的所属菜单', async (path, link, title) => {
     stubApi({
       '/setup/status': { initialized: true },
       '/auth/me': { username: 'ops' },
@@ -351,8 +371,7 @@ describe('客户管理入口', () => {
 
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
     const navigation = screen.getByRole('navigation', { name: '客户管理' })
-    expect(navigation.closest('details')).toHaveAttribute('open')
-    expect(screen.getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
+    expect(within(navigation).getByRole('link', { name: link })).toHaveAttribute('aria-current', 'page')
   })
 })
 
@@ -376,7 +395,7 @@ describe('平台设置入口', () => {
   it.each([
     ['/platform/settings', '系统设置'],
     ['/platform/public-site', '官网设置'],
-  ])('进入 %s 时展开平台设置并选中所属菜单', async (path, title) => {
+  ])('进入 %s 时选中平台设置下的所属菜单', async (path, title) => {
     stubApi({
       '/setup/status': { initialized: true },
       '/auth/me': { username: 'ops', role: 'admin' },
@@ -389,7 +408,7 @@ describe('平台设置入口', () => {
 
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
     const navigation = screen.getByRole('navigation', { name: '平台设置' })
-    expect(navigation.closest('details')).toHaveAttribute('open')
+    expect(navigation).toBeVisible()
     expect(within(navigation).getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
   })
 

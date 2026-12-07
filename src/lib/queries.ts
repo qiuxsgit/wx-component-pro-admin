@@ -3,17 +3,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, toQuery, uploadToGFS } from './api'
 import type {
   AuthIdentity,
-  AuthURLResult,
   AuthorizerDetail,
   AuthorizerEndpoint,
   AuthorizerFuncInfo,
-  AuthorizerSummary,
   CallbackEventDetail,
   CallbackEventFilter,
   CallbackEventPage,
   CodeTemplate,
   CustomerAccount,
   CustomerPage,
+  DashboardData,
+  DashboardDays,
   DomainSettings,
   Domains,
   EndpointSaveResult,
@@ -61,6 +61,7 @@ export const qk = {
   funcInfo: (appid: string) => ['authorizers', appid, 'funcinfo'] as const,
   authorizerEndpoint: (appid: string) => ['authorizers', appid, 'endpoint'] as const,
   platformStatus: ['platform', 'status'] as const,
+  platformDashboard: ['platform', 'dashboard'] as const,
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
   customerAccounts: ['customers', 'accounts'] as const,
@@ -174,14 +175,6 @@ export function useSetupComplete() {
 }
 
 // ---------------------------------------------------------------- 授权方
-
-export function useAuthorizers() {
-  return useQuery({
-    queryKey: qk.authorizers,
-    queryFn: () => apiGet<{ items: AuthorizerSummary[] }>('/authorizers'),
-    select: (d) => d.items,
-  })
-}
 
 export function useAuthorizer(appid: string) {
   return useQuery({
@@ -361,10 +354,17 @@ export function useSaveSmsProviders() {
 export function usePlatformStatus() {
   return useQuery({
     queryKey: qk.platformStatus,
-    queryFn: () => apiGet<PlatformStatus>('/platform/status'),
+    queryFn: ({ signal }) => apiGet<PlatformStatus>('/platform/status', { signal, silentSession: true }),
     // ticket 最长 10 分钟才到。半分钟一探，等待态能自己变绿，
     // 免得使用者盯着一个不动的页面以为配错了。
     refetchInterval: 30_000,
+  })
+}
+
+export function usePlatformDashboard(days: DashboardDays) {
+  return useQuery({
+    queryKey: [...qk.platformDashboard, days],
+    queryFn: ({ signal }) => apiGet<DashboardData>(`/platform/dashboard?days=${days}`, { signal }),
   })
 }
 
@@ -691,19 +691,6 @@ export function useDeleteTemplate() {
 }
 
 /**
- * 取授权页链接。
- *
- * [重要] 是 mutation 而不是 query：每次调用都会向微信申请一个新的预授权码
- * （10 分钟有效、一次性）。做成 query 会被缓存与自动重取，白烧配额且拿到过期链接。
- */
-export function useAuthURL() {
-  return useMutation({
-    mutationFn: (params: { redirect_uri: string; auth_type: number; kind: string }) =>
-      apiGet<AuthURLResult>('/platform/auth-url' + toQuery(params)),
-  })
-}
-
-/**
  * 对账并补齐账号信息。同样是 mutation：它要打微信翻页拉全量，不该被自动重取。
  *
  * [重要] 这个端点**会写库**——对完账顺手把两侧都有的账号从微信拉成最新，
@@ -716,6 +703,8 @@ export function useReconcile() {
     mutationFn: () => apiPost<ReconcileReport>('/platform/reconcile'),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: qk.authorizers })
+      void qc.invalidateQueries({ queryKey: ['customers', 'tenant'] })
+      void qc.invalidateQueries({ queryKey: qk.platformDashboard })
     },
   })
 }
@@ -741,6 +730,7 @@ export function usePlatformTenant(id: string) {
   return useQuery({
     queryKey: qk.platformTenant(id),
     queryFn: ({ signal }) => apiGet<PlatformTenantDetail>(`/tenants/${encodeURIComponent(id)}`, { signal }),
+    refetchOnMount: 'always',
     enabled: id !== '',
   })
 }
@@ -769,6 +759,7 @@ export function useCreatePlatformTenant() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.platformTenants }),
         qc.invalidateQueries({ queryKey: qk.customerAccounts }),
+        qc.invalidateQueries({ queryKey: qk.platformDashboard }),
       ])
     },
   })

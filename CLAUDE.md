@@ -6,16 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **wx-component-pro-admin** —— `wx-component-pro-server`（微信开放平台第三方平台服务商）的管理端 SPA。
 
-**定位**：本服务商**只服务使用者自己的账号**（当前 1 个公众号 + 2 个小程序）。
-**没有多租户、没有商户自助台、没有业务用户体系**。这里的"管理员"是运维账号，
-**只有一个**，与微信侧的业务用户（openid / unionid / 返利用户）毫无关系。
+**定位**：供平台所有者和管理员查看平台数据、管理客户工作空间及其微信账号。客户授权由微信工作台处理。
 
-设计文档在父工作区 `docs/superpowers/specs/2026-08-15-admin-console-design.md`——**动手前必读**，
-尤其 §6（信息架构）、§7（视觉系统）、§11（工程结构）、§12（错误处理）。
+当前布局见父工作区 `docs/superpowers/specs/2026-12-07-provider-dashboard-design.md`。
+首页为数据看板，顶部提供服务商状态，已有微信账号通过所属工作空间进入。
 
-**当前阶段**：计划 B + C 完成 —— 骨架、初始化向导、登录，平台区五页
-（服务商状态 / 授权新账号 / 代码模板库 / 回调流水 / 对账），
-账号区小程序六页（概览 / 版本与发布 / 审核记录 / 域名 / 隐私 / 权限集）、公众号两页。
 
 ## Development Commands
 
@@ -52,7 +47,7 @@ CI 的 Node 版本换了，`.nvmrc` 要一起改。拓扑与 Nginx 片段见 `RE
 src/
 ├── app/          Providers（QueryClient + Router）· router · AppShell · gates · SessionBridge
 ├── components/ui/  shadcn 源码（在仓内，可改）
-├── components/     业务组件：AccountRail / StatusPill / ErrorBanner / CopyButton …
+├── components/     业务组件：StatusPill / ErrorBanner / CopyButton …
 ├── features/       setup · auth · platform · account
 ├── lib/            api · queries · types · enums · funcids · format · theme · utils
 └── styles/         tokens.css（设计 §7 的全部颜色）+ index.css（Tailwind 映射）

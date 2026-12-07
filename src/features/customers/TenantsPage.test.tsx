@@ -73,7 +73,7 @@ describe('租户管理', () => {
     expect(container).not.toHaveTextContent(TENANT_ID)
     await user.click(screen.getByRole('link', { name: '示例租户' }))
     expect(await screen.findByRole('heading', { name: '示例租户' })).toBeInTheDocument()
-    expect(screen.getByText('暂无授权方')).toBeInTheDocument()
+    expect(screen.getByText('暂无微信账号')).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: '成员' }))
     expect(screen.getByText('所有者', { selector: 'td' })).toBeInTheDocument()
@@ -84,10 +84,10 @@ describe('租户管理', () => {
     expect(screen.getByText('暂无权限')).toBeInTheDocument()
     expect(screen.getByText('管理版本审核')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('link', { name: '返回租户管理' }))
+    await user.click(screen.getByRole('link', { name: '返回工作空间' }))
     expect(await screen.findByRole('link', { name: '示例租户' })).toBeInTheDocument()
     expect(screen.getByText(/第 2 \/ 2 页/)).toBeInTheDocument()
-    expect(screen.getByLabelText('租户名称或所有者手机号')).toHaveValue('示例')
+    expect(screen.getByLabelText('工作空间名称或所有者手机号')).toHaveValue('示例')
     expect(requests[0]?.searchParams.get('status')).toBe('1')
     expect(requests[0]?.searchParams.get('offset')).toBe('20')
   })
@@ -108,9 +108,9 @@ describe('租户管理', () => {
     const user = userEvent.setup()
     renderTenantRoutes()
 
-    await user.click(screen.getByRole('button', { name: '代建租户' }))
-    const dialog = screen.getByRole('dialog', { name: '代建租户' })
-    await user.type(within(dialog).getByLabelText('租户名称'), '新租户')
+    await user.click(screen.getByRole('button', { name: '代建工作空间' }))
+    const dialog = screen.getByRole('dialog', { name: '代建工作空间' })
+    await user.type(within(dialog).getByLabelText('工作空间名称'), '新租户')
     await user.type(within(dialog).getByLabelText('所有者手机号'), '19958000001')
     await user.click(within(dialog).getByRole('button', { name: '确认代建' }))
 
@@ -156,8 +156,8 @@ describe('租户管理', () => {
     const user = userEvent.setup()
     renderTenantRoutes('/customers/tenants?status=1&offset=20')
 
-    await user.click(await screen.findByRole('button', { name: '停用租户' }))
-    const dialog = screen.getByRole('dialog', { name: '停用租户' })
+    await user.click(await screen.findByRole('button', { name: '停用工作空间' }))
+    const dialog = screen.getByRole('dialog', { name: '停用工作空间' })
     expect(within(dialog).getByText(/回调、令牌刷新和事件转发照常运行/)).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: '确认停用' }))
 

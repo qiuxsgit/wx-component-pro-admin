@@ -120,7 +120,7 @@ describe('平台管理员', () => {
     await user.type(screen.getByLabelText('用户名'), 'ops-active')
     await user.type(screen.getByLabelText('密码'), 'child-password')
     await user.click(screen.getByRole('button', { name: '登录' }))
-    expect(await screen.findByRole('link', { name: '服务商状态' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /服务商状态/ })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '平台管理员' })).not.toBeInTheDocument()
     expect(screen.queryByRole('table', { name: '平台管理员列表' })).not.toBeInTheDocument()
   })

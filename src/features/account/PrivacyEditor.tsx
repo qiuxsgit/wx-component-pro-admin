@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Alert } from '@/components/ui/alert'
@@ -258,6 +258,7 @@ function PrivacyDialog({
 }
 
 export function PrivacyEditor({ appid }: { appid: string }) {
+  const { search } = useLocation()
   const [version, setVersion] = useState<PrivacyVersion>(1)
   const development = version === 2
   const query = useMPPrivacy(appid, version)
@@ -312,7 +313,7 @@ export function PrivacyEditor({ appid }: { appid: string }) {
                   {missingCode && <>
                     <p className="text-muted">微信尚未检测到通过服务商上传的开发版代码。</p>
                     <Button asChild variant="outline" size="sm">
-                      <Link to={`/accounts/${encodeURIComponent(appid)}/versions`}>前往版本与发布</Link>
+                      <Link to={{ pathname: '../versions', search }}>前往版本与发布</Link>
                     </Button>
                   </>}
                 </div>

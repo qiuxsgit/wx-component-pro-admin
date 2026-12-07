@@ -60,7 +60,7 @@ function TenantFilters({
       onSubmit={submit}
     >
       <div className="grid w-full gap-1.5 sm:w-64">
-        <Label htmlFor="tenant-query">租户名称或所有者手机号</Label>
+        <Label htmlFor="tenant-query">工作空间名称或所有者手机号</Label>
         <Input id="tenant-query" name="query" defaultValue={query} />
       </div>
       <div className="grid w-28 gap-1.5">
@@ -104,13 +104,13 @@ function CreateTenantDialog({ onCreated }: { onCreated: (tenantId: string) => vo
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button size="sm"><Plus />代建租户</Button>
+        <Button size="sm"><Plus />代建工作空间</Button>
       </DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>代建租户</DialogTitle>
+          <DialogTitle>代建工作空间</DialogTitle>
           <DialogDescription>
-            手机号未注册时将自动创建账号。平台代建不占用所有者的自助建租户额度。
+            手机号未注册时将自动创建账号。平台代建不占用所有者的自助建工作空间额度。
           </DialogDescription>
         </DialogHeader>
         <form
@@ -123,9 +123,9 @@ function CreateTenantDialog({ onCreated }: { onCreated: (tenantId: string) => vo
           }))}
         >
           <DialogBody className="space-y-4">
-            {create.isError ? <ErrorBanner title="代建租户失败" error={create.error} /> : null}
+            {create.isError ? <ErrorBanner title="代建工作空间失败" error={create.error} /> : null}
             <div className="space-y-1.5">
-              <Label htmlFor="new-tenant-name">租户名称</Label>
+              <Label htmlFor="new-tenant-name">工作空间名称</Label>
               <Input
                 id="new-tenant-name"
                 disabled={create.isPending}
@@ -207,24 +207,24 @@ export function TenantsPage() {
 
   return (
     <div>
-      <PageHeader title="租户管理" actions={<CreateTenantDialog onCreated={openCreatedTenant} />} />
+      <PageHeader title="工作空间" actions={<CreateTenantDialog onCreated={openCreatedTenant} />} />
       <Card>
         <TenantFilters key={filter + ':' + status} query={filter} status={String(status ?? 'all')} onApply={setFilters} />
         {query.isError ? (
           <div className="p-3">
-            <ErrorBanner title="加载租户失败" error={query.error} onRetry={() => void query.refetch()} />
+            <ErrorBanner title="加载工作空间失败" error={query.error} onRetry={() => void query.refetch()} />
           </div>
         ) : null}
         {query.isPending ? <Skeleton className="m-3 h-24" /> : null}
         {data && data.items.length === 0 && offset <= lastOffset ? (
-          <div className="p-3"><EmptyState title="没有符合条件的租户" /></div>
+          <div className="p-3"><EmptyState title="没有符合条件的工作空间" /></div>
         ) : null}
         {data && data.items.length > 0 ? (
           <PhoneDisplayScope key={serialized}>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>租户名称</TableHead>
+                  <TableHead>工作空间名称</TableHead>
                   <TableHead>所有者手机号</TableHead>
                   <TableHead>状态</TableHead>
                   <TableHead>创建方式</TableHead>

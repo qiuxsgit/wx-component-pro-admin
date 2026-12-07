@@ -121,7 +121,7 @@ export function RequireAnonymous({ children }: { children: React.ReactNode }) {
   if (!setup.data.initialized) return <Navigate to="/setup" replace />
   if (session.isSuccess) {
     const state = location.state as { from?: string } | null
-    return <Navigate to={state?.from ?? '/platform/status'} replace />
+    return <Navigate to={state?.from ?? '/'} replace />
   }
   return <>{children}</>
 }

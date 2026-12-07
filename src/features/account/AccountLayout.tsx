@@ -1,20 +1,23 @@
-import { NavLink, Outlet, useParams } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { EmptyState } from '@/components/EmptyState'
 import { Mono } from '@/components/Mono'
 import { StatusPill } from '@/components/StatusPill'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/api'
 import { ACCOUNT_TYPE_MINI, accountTypeLabel, authStatusView } from '@/lib/enums'
-import { useAuthorizer } from '@/lib/queries'
+import { useAuthorizer, usePlatformTenant } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 function TabLink({ to, end, children }: { to: string; end?: boolean; children: string }) {
+  const { search } = useLocation()
   return (
     <NavLink
-      to={to}
+      to={{ pathname: to, search }}
       end={end}
       className={({ isActive }) =>
         cn(
@@ -35,8 +38,7 @@ function TabLink({ to, end, children }: { to: string; end?: boolean; children: s
  *
  * 版本、审核、域名与隐私页签仅供小程序使用。
  */
-export function AccountLayout() {
-  const { appid = '' } = useParams()
+function AccountLayout({ appid }: { appid: string }) {
   const { data, isPending, isError, error, refetch } = useAuthorizer(appid)
 
   if (isPending) {
@@ -96,25 +98,51 @@ export function AccountLayout() {
       </div>
 
       <nav className="mb-5 flex flex-wrap items-center gap-1 border-b border-border">
-        <TabLink to={`/accounts/${appid}`} end>
+        <TabLink to="." end>
           概览
         </TabLink>
         {data.account_type === ACCOUNT_TYPE_MINI ? (
           <>
-            <TabLink to={`/accounts/${appid}/versions`}>版本与发布</TabLink>
-            <TabLink to={`/accounts/${appid}/audits`}>审核记录</TabLink>
-            <TabLink to={`/accounts/${appid}/domain`}>域名</TabLink>
-            <TabLink to={`/accounts/${appid}/privacy`}>隐私</TabLink>
+            <TabLink to="versions">版本与发布</TabLink>
+            <TabLink to="audits">审核记录</TabLink>
+            <TabLink to="domain">域名</TabLink>
+            <TabLink to="privacy">隐私</TabLink>
           </>
         ) : null}
-        <TabLink to={`/accounts/${appid}/funcinfo`}>权限集</TabLink>
+        <TabLink to="funcinfo">权限集</TabLink>
         {/*
           下推对公众号与小程序都适用。
         */}
-        <TabLink to={`/accounts/${appid}/dispatch`}>事件下推</TabLink>
+        <TabLink to="dispatch">事件下推</TabLink>
       </nav>
 
       <Outlet context={data.account_type} />
     </div>
+  )
+}
+
+export function WorkspaceAccountLayout() {
+  const { tid = '', appid = '' } = useParams()
+  const { search } = useLocation()
+  const query = usePlatformTenant(tid)
+  const ready = query.isSuccess && (!query.isFetching || query.isFetchedAfterMount)
+  const workspacePath = query.data ? `/customers/tenants/${encodeURIComponent(tid)}` : '/customers/tenants'
+  return (
+    <>
+      <Button asChild variant="link" size="sm" className="mb-2 px-0">
+        <Link to={{ pathname: workspacePath, search }}>
+          <ArrowLeft />{query.data ? `返回 ${query.data.name} · 微信账号` : '返回工作空间'}
+        </Link>
+      </Button>
+      {query.isError ? (
+        <ErrorBanner title="加载工作空间失败" error={query.error} onRetry={() => void query.refetch()} />
+      ) : null}
+      {!ready && !query.isError ? <Skeleton className="h-24" /> : null}
+      {ready ? (
+        query.data.authorizers.some((account) => account.appid === appid)
+          ? <AccountLayout key={appid} appid={appid} />
+          : <EmptyState title="此工作空间没有这个微信账号" />
+      ) : null}
+    </>
   )
 }
