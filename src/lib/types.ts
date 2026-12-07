@@ -388,6 +388,8 @@ export interface PrivacySettingItem {
   privacy_label: string
 }
 
+export type PrivacyVersion = 1 | 2
+
 export interface PrivacySetting {
   /** 0 表示小程序还没上传过代码，此时 privacy_list 必然为空。 */
   code_exist: number

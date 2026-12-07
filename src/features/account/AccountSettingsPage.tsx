@@ -13,7 +13,7 @@ export function AccountSettingsPage({ section }: { section: 'domain' | 'privacy'
 
   return (
     <div className="space-y-4">
-      <PageHeader title={section === 'domain' ? '域名' : '隐私'} />
+      <PageHeader title={section === 'domain' ? '域名' : '用户隐私保护指引'} />
       {section === 'domain' ? <DomainEditor key={appid} appid={appid} /> : <PrivacyEditor key={appid} appid={appid} />}
     </div>
   )

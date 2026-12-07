@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Alert } from '@/components/ui/alert'
@@ -12,8 +13,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { formatUnixTime } from '@/lib/format'
 import { useMPPrivacy, useMPSetPrivacy, useMPUploadPrivacyFile } from '@/lib/queries'
-import type { PrivacyOwnerSetting, PrivacySetting } from '@/lib/types'
+import type { PrivacyOwnerSetting, PrivacySetting, PrivacyVersion } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const contacts = [
@@ -49,6 +52,11 @@ function missingDescriptions(data: PrivacySetting) {
   return data.privacy_list.filter((key) => !data.setting_list.some((item) =>
     item.privacy_key === key && item.privacy_text.trim(),
   ))
+}
+
+function hasPrivacySetting(data: PrivacySetting) {
+  return data.update_time > 0 || data.setting_list.length > 0
+    || Object.values(data.owner_setting).some((value) => value.trim() !== '')
 }
 
 function PrivacyDialog({
@@ -250,73 +258,116 @@ function PrivacyDialog({
 }
 
 export function PrivacyEditor({ appid }: { appid: string }) {
-  const query = useMPPrivacy(appid)
+  const [version, setVersion] = useState<PrivacyVersion>(1)
+  const development = version === 2
+  const query = useMPPrivacy(appid, version)
   const [open, setOpen] = useState(false)
   const [saved, setSaved] = useState(false)
   const data = query.data
   const labels = data && privacyLabels(data)
-  const missing = data ? missingDescriptions(data) : []
+  const missing = data && development ? missingDescriptions(data) : []
+  const configured = data && hasPrivacySetting(data)
+  const missingCode = data && development && data.code_exist === 0
+  const checkAgain = () => void query.refetch()
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Card>
-        <CardHeader className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle>用户隐私保护指引</CardTitle>
-            <CardDescription>开发版指引随小程序提审发布。发布后可在现网生效。</CardDescription>
-          </div>
-          <DialogTrigger asChild><Button disabled={!data}>编辑隐私指引</Button></DialogTrigger>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {query.isPending && <Skeleton className="h-40 w-full" />}
-          {query.isError && <ErrorBanner title="隐私指引加载失败" error={query.error} onRetry={() => void query.refetch()} />}
-          {saved && <Alert tone="ok" role="status">开发版隐私指引已保存。</Alert>}
-          {data && <div className="grid gap-4 sm:grid-cols-2">
-            {[{ title: '开发者联系方式', fields: contacts }, { title: '通知与保存', fields: policies }].map(({ title, fields }) => (
-              <div key={title} className="space-y-2">
-                <h3 className="text-sm font-medium">{title}</h3>
-                <dl className="space-y-2 text-[13px]">
-                  {fields.map(({ key, label }) => (
-                    <div key={key} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
-                      <dt className="text-muted">{label}</dt>
-                      <dd className="break-all">{data.owner_setting[key] || '未填写'}</dd>
-                    </div>
-                  ))}
-                  {fields === policies && <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
-                    <dt className="text-muted">补充文件</dt>
-                    <dd>{data.owner_setting.ext_file_media_id ? '已添加' : '未添加'}</dd>
-                  </div>}
-                </dl>
+    <Tabs value={String(version)} onValueChange={(value) => setVersion(value === '1' ? 1 : 2)}>
+      <TabsList aria-label="隐私指引版本" className="w-fit gap-0.5 rounded-md border-0 bg-raised p-0.5">
+        <TabsTrigger value="1" className="mb-0 rounded-md border-0 py-1.5 data-[state=active]:bg-surface">现网版</TabsTrigger>
+        <TabsTrigger value="2" className="mb-0 rounded-md border-0 py-1.5 data-[state=active]:bg-surface">开发版</TabsTrigger>
+      </TabsList>
+      <TabsContent value={String(version)} className="space-y-4 pt-3">
+        <Dialog open={open} onOpenChange={setOpen}>
+          <Card>
+            <CardHeader className="flex-row items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle>指引设置</CardTitle>
+                <CardDescription>
+                  {development ? '开发版指引随小程序代码提审，发布后可在正式版生效。' : '正式版小程序用户可见的指引。'}
+                </CardDescription>
               </div>
-            ))}
-          </div>}
-        </CardContent>
-      </Card>
-      {data && (
-        <Card className="mt-4">
-          <CardHeader><CardTitle>隐私条目</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            {missing.length > 0 && (
-              <Alert tone="warn">微信检测到以下类型尚未填写用途：{missing.map((key) => labels?.get(key) ?? key).join('、')}。</Alert>
-            )}
-            {data.setting_list.length ? (
-              <Table>
-                <TableHeader><TableRow><TableHead className="w-1/3">信息类型</TableHead><TableHead>用途说明</TableHead></TableRow></TableHeader>
-                <TableBody>{data.setting_list.map((item) => (
-                  <TableRow key={item.privacy_key}>
-                    <TableCell className="whitespace-normal">{labels?.get(item.privacy_key) || item.privacy_label || item.privacy_key}</TableCell>
-                    <TableCell className="whitespace-normal">{item.privacy_text || '待填写'}</TableCell>
-                  </TableRow>
-                ))}</TableBody>
-              </Table>
-            ) : <p className="text-sm text-muted">无隐私条目</p>}
-          </CardContent>
-        </Card>
-      )}
-      {open && data && <PrivacyDialog appid={appid} data={data} onSaved={() => {
-        setSaved(true)
-        setOpen(false)
-      }} />}
-    </Dialog>
+              <div className="flex items-center gap-3">
+                {data && data.update_time > 0 && (
+                  <span className="text-xs text-muted">微信更新时间 {formatUnixTime(data.update_time)}</span>
+                )}
+                {development && data && (
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm">编辑开发版指引</Button>
+                  </DialogTrigger>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {query.isPending && <Skeleton className="h-40 w-full" />}
+              {query.isError && <ErrorBanner title="隐私指引加载失败" error={query.error} onRetry={checkAgain} />}
+              {development && saved && data && (configured
+                ? <Alert tone="ok" role="status">开发版隐私指引已保存。</Alert>
+                : <Alert tone="warn" role="status" className="flex items-center justify-between gap-3">
+                    <span>微信暂未返回本次提交的开发版指引</span>
+                    <Button variant="outline" size="sm" onClick={checkAgain} disabled={query.isFetching}>重新查询</Button>
+                  </Alert>)}
+              {data && !configured && (
+                <div className="space-y-2 rounded-md border border-dashed border-border-strong p-4 text-[13px]">
+                  <h3 className="font-semibold">暂无{development ? '开发版' : '现网版'}指引</h3>
+                  {missingCode && <>
+                    <p className="text-muted">微信尚未检测到通过服务商上传的开发版代码。</p>
+                    <Button asChild variant="outline" size="sm">
+                      <Link to={`/accounts/${encodeURIComponent(appid)}/versions`}>前往版本与发布</Link>
+                    </Button>
+                  </>}
+                </div>
+              )}
+              {data && configured && <div className="grid grid-cols-2 gap-4">
+                {[{ title: '开发者联系方式', fields: contacts }, { title: '通知与保存', fields: policies }].map(({ title, fields }) => (
+                  <div key={title} className="space-y-2">
+                    <h3 className="text-sm font-medium">{title}</h3>
+                    <dl className="space-y-2 text-[13px]">
+                      {fields.map(({ key, label }) => (
+                        <div key={key} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
+                          <dt className="text-muted">{label}</dt>
+                          <dd className="break-all">{data.owner_setting[key] || '未填写'}</dd>
+                        </div>
+                      ))}
+                      {fields === policies && <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
+                        <dt className="text-muted">补充文件</dt>
+                        <dd>{data.owner_setting.ext_file_media_id ? '已添加' : '未添加'}</dd>
+                      </div>}
+                    </dl>
+                  </div>
+                ))}
+              </div>}
+            </CardContent>
+          </Card>
+          {data && (configured || missing.length > 0) && (
+            <Card>
+              <CardHeader className="flex-row items-center justify-between">
+                <CardTitle>隐私条目</CardTitle>
+                {data.setting_list.length > 0 && <span className="text-xs text-muted">{data.setting_list.length} 项</span>}
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {missing.length > 0 && (
+                  <Alert tone="warn">微信检测到以下类型尚未填写用途：{missing.map((key) => labels?.get(key) ?? key).join('、')}。</Alert>
+                )}
+                {data.setting_list.length ? (
+                  <Table>
+                    <TableHeader><TableRow><TableHead className="w-1/3">信息类型</TableHead><TableHead>用途说明</TableHead></TableRow></TableHeader>
+                    <TableBody>{data.setting_list.map((item) => (
+                      <TableRow key={item.privacy_key}>
+                        <TableCell className="whitespace-normal">{labels?.get(item.privacy_key) || item.privacy_label || item.privacy_key}</TableCell>
+                        <TableCell className="whitespace-normal">{item.privacy_text || '待填写'}</TableCell>
+                      </TableRow>
+                    ))}</TableBody>
+                  </Table>
+                ) : <p className="text-sm text-muted">无隐私条目</p>}
+              </CardContent>
+            </Card>
+          )}
+          {development && open && data && <PrivacyDialog appid={appid} data={data} onSaved={() => {
+            setSaved(true)
+            setOpen(false)
+          }} />}
+        </Dialog>
+      </TabsContent>
+    </Tabs>
   )
 }

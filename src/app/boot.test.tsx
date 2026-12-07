@@ -282,7 +282,8 @@ describe('小程序设置页签', () => {
 
     const user = userEvent.setup()
     renderAt('/accounts/wxmini0001/privacy')
-    await user.click(await screen.findByRole('button', { name: '编辑隐私指引' }))
+    await user.click(await screen.findByRole('tab', { name: '开发版' }))
+    await user.click(await screen.findByRole('button', { name: '编辑开发版指引' }))
     const dialog = screen.getByRole('dialog')
     const input = within(dialog).getByLabelText('补充文件（选填）')
     await user.upload(input, new File(['补充说明'], 'policy.txt', { type: 'text/plain' }))
@@ -299,7 +300,7 @@ describe('小程序设置页签', () => {
 
   it.each([
     ['domain', '域名', 'privacy'],
-    ['privacy', '隐私', 'domain'],
+    ['privacy', '用户隐私保护指引', 'domain'],
     ['settings', '域名', 'privacy'],
   ])('%s 加载单独的设置页', async (path, title, inactive) => {
     const empty = { requestdomain: [], wsrequestdomain: [], uploaddomain: [], downloaddomain: [] }
@@ -313,8 +314,8 @@ describe('小程序设置页签', () => {
     renderAt(`/accounts/wxmini0001/${path}`)
 
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith(`/authorizers/wxmini0001/${inactive}`))).toBe(false)
+    expect(screen.getByRole('link', { name: path === 'privacy' ? '隐私' : title })).toHaveAttribute('aria-current', 'page')
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).split('?')[0].endsWith(`/authorizers/wxmini0001/${inactive}`))).toBe(false)
   })
 })
 

@@ -31,6 +31,7 @@ import type {
   PlatformTenantSummary,
   PrivacyOwnerSetting,
   PrivacySetting,
+  PrivacyVersion,
   PublicSiteSettings,
   PublicSiteUpdate,
   ReconcileReport,
@@ -76,7 +77,7 @@ export const qk = {
   mpQRCode: (appid: string) => ['authorizers', appid, 'mp-qrcode'] as const,
   mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
   mpDomains: (appid: string) => ['authorizers', appid, 'mp-domains'] as const,
-  mpPrivacy: (appid: string) => ['authorizers', appid, 'mp-privacy'] as const,
+  mpPrivacy: (appid: string, version: PrivacyVersion) => ['authorizers', appid, 'mp-privacy', version] as const,
   tokenAudit: (f: TokenAuditFilter) => ['platform', 'token-audit', f] as const,
   drafts: ['platform', 'drafts'] as const,
   templates: ['platform', 'templates'] as const,
@@ -600,10 +601,10 @@ export function useMPSetDomains(appid: string) {
   })
 }
 
-export function useMPPrivacy(appid: string) {
+export function useMPPrivacy(appid: string, version: PrivacyVersion) {
   return useQuery({
-    queryKey: qk.mpPrivacy(appid),
-    queryFn: () => apiGet<PrivacySetting>(`/authorizers/${encodeURIComponent(appid)}/privacy`),
+    queryKey: qk.mpPrivacy(appid, version),
+    queryFn: () => apiGet<PrivacySetting>(`/authorizers/${encodeURIComponent(appid)}/privacy?privacy_ver=${version}`),
     enabled: appid !== '',
   })
 }
@@ -616,7 +617,7 @@ export function useMPSetPrivacy(appid: string) {
       setting_list: { privacy_key: string; privacy_text: string }[] | null
     }) => apiPost<PrivacySetting>(`/authorizers/${encodeURIComponent(appid)}/privacy`, body),
     onSuccess: (data) => {
-      qc.setQueryData(qk.mpPrivacy(appid), data)
+      qc.setQueryData(qk.mpPrivacy(appid, 2), data)
     },
   })
 }
