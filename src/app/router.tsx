@@ -30,6 +30,8 @@ import { AppShell } from './AppShell'
 import { RequireAnonymous, RequireSession, RequireUninitialized } from './gates'
 import { SessionBridge } from './SessionBridge'
 
+const AIAgentPage = lazy(() => import('@/features/platform/AIAgentPage')
+  .then(({ AIAgentPage }) => ({ default: AIAgentPage })))
 const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettingsPage')
   .then(({ SystemSettingsPage }) => ({ default: SystemSettingsPage })))
 const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
@@ -145,6 +147,7 @@ export function AppRoutes() {
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
           <Route path="platform/settings" element={<SystemSettingsPage />} />
+          <Route path="platform/ai-agent" element={<AIAgentPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
           <Route path="platform/admin-users" element={<AdminUsersRoute />} />
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />

@@ -580,3 +580,25 @@ export interface SmsProvidersUpdate {
     template_code: string
   }[]
 }
+
+export type AIAgentPromptKind = 'persona' | 'work' | 'rule' | 'skill'
+
+export interface AIAgentPromptVersion {
+  version_id: string
+  version: number
+  content: string
+  operator_id: string | null
+  updated_at: string
+}
+
+export interface AIAgentPrompt extends AIAgentPromptVersion {
+  id: string
+  name: string
+  kind: AIAgentPromptKind
+  stage: string
+}
+
+export interface AIAgentPrompts {
+  model: string
+  items: AIAgentPrompt[]
+}

@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, toQuery, uploadToGFS } from './api'
+import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, toQuery, uploadToGFS } from './api'
 import type {
+  AIAgentPrompt,
+  AIAgentPromptVersion,
+  AIAgentPrompts,
   AuthIdentity,
   AuthorizerDetail,
   AuthorizerEndpoint,
@@ -66,6 +69,8 @@ export const qk = {
   platformDashboard: ['platform', 'dashboard'] as const,
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
+  aiAgentPrompts: ['platform', 'ai-agent', 'prompts'] as const,
+  aiAgentPromptVersions: (id: string) => ['platform', 'ai-agent', 'prompt-versions', id] as const,
   customerAccounts: ['customers', 'accounts'] as const,
   platformTenants: ['customers', 'tenants'] as const,
   platformTenant: (id: string) => ['customers', 'tenant', id] as const,
@@ -845,4 +850,56 @@ export function useUpdatePlatformTenant() {
 // 每次展开都须在服务端写审计，明文只保留在当前显示组件中。
 export function requestAccountPhone(accountId: string, signal: AbortSignal) {
   return apiPost<{ phone: string }>(`/accounts/${encodeURIComponent(accountId)}/phone`, undefined, { signal })
+}
+
+const AI_AGENT_PROMPTS_PATH = '/platform/ai-agent/prompts'
+
+export function useAIAgentPrompts() {
+  return useQuery({
+    queryKey: qk.aiAgentPrompts,
+    queryFn: ({ signal }) => apiGet<AIAgentPrompts>(AI_AGENT_PROMPTS_PATH, { signal }),
+  })
+}
+
+export function useAIAgentPromptVersions(id: string, enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: qk.aiAgentPromptVersions(id),
+    queryFn: ({ signal }) => apiGet<{ items: AIAgentPromptVersion[] }>(
+      `${AI_AGENT_PROMPTS_PATH}/${encodeURIComponent(id)}/versions`, { signal },
+    ),
+  })
+}
+
+type PromptChange =
+  | { action: 'create'; name: string; content: string }
+  | { action: 'edit'; id: string; content: string; expected_version: number }
+  | { action: 'restore'; id: string; version_id: string; expected_version: number }
+
+export function useSaveAIAgentPrompt() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (change: PromptChange) => {
+      if (change.action === 'create') {
+        return apiPost<AIAgentPrompt>(`${AI_AGENT_PROMPTS_PATH}/rules`, { name: change.name, content: change.content })
+      }
+      const { action, id, ...body } = change
+      const path = `${AI_AGENT_PROMPTS_PATH}/${encodeURIComponent(id)}`
+      return action === 'edit' ? apiPut<AIAgentPrompt>(path, body) : apiPost<AIAgentPrompt>(`${path}/restore`, body)
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 409) {
+        void qc.invalidateQueries({ queryKey: qk.aiAgentPrompts })
+      }
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData<AIAgentPrompts>(qk.aiAgentPrompts, (current) => {
+        if (!current) return current
+        const exists = current.items.some(({ id }) => id === saved.id)
+        return { ...current, items: exists ? current.items.map((item) => item.id === saved.id ? saved : item) : [...current.items, saved] }
+      })
+      void qc.invalidateQueries({ queryKey: qk.aiAgentPrompts })
+      void qc.invalidateQueries({ queryKey: qk.aiAgentPromptVersions(saved.id) })
+    },
+  })
 }
