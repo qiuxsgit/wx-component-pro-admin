@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -175,6 +176,7 @@ export function AIAgentPage() {
       {prompts.data ? <>
         <Card className="mb-4 flex flex-row items-center gap-3 p-4 text-sm">
           <span className="text-muted">当前模型</span><span className="font-medium">{prompts.data.model || '未配置'}</span>
+          <Button asChild variant="link" size="sm"><Link to="/platform/ai-models">管理模型</Link></Button>
         </Card>
         <Card>
           <Tabs defaultValue="persona" onValueChange={() => setNotice('')}>

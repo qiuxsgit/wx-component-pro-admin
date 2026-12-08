@@ -5,6 +5,9 @@ import type {
   AIAgentPrompt,
   AIAgentPromptVersion,
   AIAgentPrompts,
+  AIModel,
+  AIModelInput,
+  AIModels,
   AuthIdentity,
   AuthorizerDetail,
   AuthorizerEndpoint,
@@ -69,6 +72,7 @@ export const qk = {
   platformDashboard: ['platform', 'dashboard'] as const,
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
+  aiModels: ['platform', 'ai-models'] as const,
   aiAgentPrompts: ['platform', 'ai-agent', 'prompts'] as const,
   aiAgentPromptVersions: (id: string) => ['platform', 'ai-agent', 'prompt-versions', id] as const,
   customerAccounts: ['customers', 'accounts'] as const,
@@ -900,6 +904,43 @@ export function useSaveAIAgentPrompt() {
       })
       void qc.invalidateQueries({ queryKey: qk.aiAgentPrompts })
       void qc.invalidateQueries({ queryKey: qk.aiAgentPromptVersions(saved.id) })
+    },
+  })
+}
+
+const AI_MODELS_PATH = '/platform/ai-models'
+
+export function useAIModels() {
+  return useQuery({
+    queryKey: qk.aiModels,
+    queryFn: ({ signal }) => apiGet<AIModels>(AI_MODELS_PATH, { signal }),
+  })
+}
+
+export function useSaveAIModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: AIModelInput }) =>
+      id ? apiPut<AIModel>(`${AI_MODELS_PATH}/${encodeURIComponent(id)}`, input)
+        : apiPost<AIModel>(AI_MODELS_PATH, input),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.aiModels }),
+        qc.invalidateQueries({ queryKey: qk.aiAgentPrompts }),
+      ])
+    },
+  })
+}
+
+export function useActivateAIModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiPut<null>(`${AI_MODELS_PATH}/active`, { id }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.aiModels }),
+        qc.invalidateQueries({ queryKey: qk.aiAgentPrompts }),
+      ])
     },
   })
 }

@@ -1,4 +1,4 @@
-import { Bot, Boxes, Building2, Globe, KeyRound, LayoutDashboard, LogOut, MessageSquare, Monitor, Moon, Radio, ScanSearch, ShieldCheck, SlidersHorizontal, Sun, Users } from 'lucide-react'
+import { Bot, Boxes, Cpu, Building2, Globe, KeyRound, LayoutDashboard, LogOut, MessageSquare, Monitor, Moon, Radio, ScanSearch, ShieldCheck, SlidersHorizontal, Sun, Users } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -30,6 +30,7 @@ const navigation = [
   ] },
   { label: '平台设置', links: [
     { to: '/platform/settings', label: '系统设置', icon: SlidersHorizontal },
+    { to: '/platform/ai-models', label: 'AI 模型', icon: Cpu },
     { to: '/platform/ai-agent', label: 'AI Agent', icon: Bot },
     { to: '/platform/sms-providers', label: '短信供应商', icon: MessageSquare },
     { to: '/platform/public-site', label: '官网设置', icon: Globe },

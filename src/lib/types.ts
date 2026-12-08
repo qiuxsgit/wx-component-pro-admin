@@ -602,3 +602,22 @@ export interface AIAgentPrompts {
   model: string
   items: AIAgentPrompt[]
 }
+
+export interface AIModel {
+  id: string
+  name: string
+  endpoint: string
+  model: string
+  input_cost: string
+  output_cost: string
+  markup: string
+  key_configured: boolean
+}
+
+export type AIModelInput = Omit<AIModel, 'id' | 'key_configured'> & { api_key: string }
+
+export interface AIModels {
+  items: AIModel[]
+  active_id: string | null
+  current_model: string
+}
