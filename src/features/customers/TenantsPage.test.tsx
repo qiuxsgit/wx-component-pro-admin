@@ -167,3 +167,35 @@ describe('租户管理', () => {
     expect(patchTenant).toHaveBeenCalledExactlyOnceWith(API + '/tenants/' + TENANT_ID, { status: 0 })
   })
 })
+
+it('在工作空间发放点数并更新余额和账本', async () => {
+  const user = userEvent.setup()
+  const base = API + '/tenants/' + TENANT_ID
+  const grant = vi.fn()
+  let available = '0'
+  let items: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    const url = new URL(input, 'http://localhost')
+    if (url.pathname === base + '/ai-credits/adjustments' && init?.method === 'POST') {
+      const payload = JSON.parse(String(init.body))
+      grant(payload)
+      available = payload.points
+      items = [{ id: '42', kind: 'adjust', state: 'settled', reason: payload.reason,
+        points: payload.points, created_at: 1796700000, stages: [] }]
+      return success(items[0], 201)
+    }
+    if (url.pathname === base + '/ai-credits') {
+      return success({ balance: { available, frozen: '0', charged: '0' }, items, total: items.length })
+    }
+    return success(detail)
+  }))
+  renderTenantRoutes('/customers/tenants/' + TENANT_ID)
+  await user.click(await screen.findByRole('tab', { name: 'AI 额度' }))
+  await user.click(await screen.findByRole('button', { name: '发放点数' }))
+  const modal = within(screen.getByRole('dialog'))
+  await user.type(modal.getByLabelText('点数'), '15')
+  await user.type(modal.getByLabelText('原因'), '首期体验')
+  await user.click(modal.getByRole('button', { name: '确认发放' }))
+  expect(await screen.findByText('首期体验')).toBeInTheDocument()
+  expect(grant).toHaveBeenCalledWith(expect.objectContaining({ points: '15', reason: '首期体验', request_key: expect.any(String) }))
+})

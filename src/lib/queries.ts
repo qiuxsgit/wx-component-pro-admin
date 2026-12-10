@@ -5,9 +5,14 @@ import type {
   AIAgentPrompt,
   AIAgentPromptVersion,
   AIAgentPrompts,
+  AICreditPage,
+  AICreditSettings,
+  AICreditUsage,
   AIModel,
   AIModelInput,
   AIModels,
+  AIPriceInput,
+  AIPriceVersion,
   AuthIdentity,
   AuthorizerDetail,
   AuthorizerEndpoint,
@@ -73,6 +78,9 @@ export const qk = {
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
   aiModels: ['platform', 'ai-models'] as const,
+  aiPrices: ['platform', 'ai-model-prices'] as const,
+  aiCreditSettings: ['platform', 'ai-credit-settings'] as const,
+  aiCredits: (id: string) => ['platform', 'tenants', id, 'ai-credits'] as const,
   aiAgentPrompts: ['platform', 'ai-agent', 'prompts'] as const,
   aiAgentPromptVersions: (id: string) => ['platform', 'ai-agent', 'prompt-versions', id] as const,
   customerAccounts: ['customers', 'accounts'] as const,
@@ -942,5 +950,76 @@ export function useActivateAIModel() {
         qc.invalidateQueries({ queryKey: qk.aiAgentPrompts }),
       ])
     },
+  })
+}
+
+const AI_PRICES_PATH = '/platform/ai-model-prices'
+
+export function useAIModelPrices() {
+  return useQuery({
+    queryKey: qk.aiPrices,
+    queryFn: ({ signal }) => apiGet<{ items: AIPriceVersion[] }>(AI_PRICES_PATH, { signal }),
+    refetchInterval: 60_000,
+  })
+}
+
+export function useSaveAIModelPrice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: AIPriceInput }) => id
+      ? apiPut<AIPriceVersion>(`${AI_PRICES_PATH}/${encodeURIComponent(id)}`, input)
+      : apiPost<AIPriceVersion>(AI_PRICES_PATH, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiPrices }),
+  })
+}
+
+export function useDeleteAIModelPrice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiDelete<null>(`${AI_PRICES_PATH}/${encodeURIComponent(id)}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiPrices }),
+  })
+}
+
+const AI_CREDIT_SETTINGS = '/platform/ai-credit-settings'
+const aiCreditsPath = (id: string) => '/tenants/' + encodeURIComponent(id) + '/ai-credits'
+
+export function useAICreditSettings() {
+  return useQuery({
+    queryKey: qk.aiCreditSettings,
+    queryFn: ({ signal }) => apiGet<AICreditSettings>(AI_CREDIT_SETTINGS, { signal }),
+  })
+}
+
+export function useSaveAICreditSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (point_value: string) => apiPut<null>(AI_CREDIT_SETTINGS, { point_value }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCreditSettings }),
+  })
+}
+
+export function useAICredits(id: string, kind: string, offset: number, limit: number) {
+  return useQuery({
+    queryKey: [...qk.aiCredits(id), kind, offset, limit],
+    queryFn: ({ signal }) => apiGet<AICreditPage>(aiCreditsPath(id) + toQuery({ kind, offset, limit }), { signal }),
+  })
+}
+
+export function useAdjustAICredits(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { points: string; reason: string; request_key: string }) =>
+      apiPost(aiCreditsPath(id) + '/adjustments', input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCredits(id) }),
+  })
+}
+
+export function useReconcileAICredits(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ entry, usage, reason }: { entry: string; usage: { index: number; usage: AICreditUsage }[]; reason: string }) =>
+      apiPost<null>(aiCreditsPath(id) + '/' + encodeURIComponent(entry) + '/reconcile', { usage, reason }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCredits(id) }),
   })
 }

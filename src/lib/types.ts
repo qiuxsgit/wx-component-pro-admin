@@ -608,8 +608,6 @@ export interface AIModel {
   name: string
   endpoint: string
   model: string
-  input_cost: string
-  output_cost: string
   markup: string
   key_configured: boolean
 }
@@ -620,4 +618,75 @@ export interface AIModels {
   items: AIModel[]
   active_id: string | null
   current_model: string
+}
+
+export interface AIPriceRates {
+  input_miss_cost: string
+  input_hit_cost: string
+  output_cost: string
+}
+
+export interface AIPriceWindow extends AIPriceRates {
+  weekdays: number
+  start_min: number
+  end_min: number
+  remark: string
+}
+
+export interface AIPriceInput extends AIPriceRates {
+  model_id: string
+  effective_at: string
+  windows: AIPriceWindow[]
+  enabled: boolean
+  remark: string
+}
+
+export interface AIPriceVersion extends AIPriceInput {
+  id: string
+  is_current: boolean
+  active_window: number | null
+}
+
+export interface AICreditSettings {
+  enabled: boolean
+  point_value: string
+}
+
+export interface AICreditUsage {
+  input_hit: number
+  input_miss: number
+  output: number
+  cache_unknown?: boolean
+}
+
+export interface AICreditStage {
+  operation: string
+  started_at: string
+  quote: AIPriceRates & { version_id: string; window?: AIPriceWindow }
+  client_request_id?: string
+  request_id?: string
+  usage: AICreditUsage | null
+  needs_review?: boolean
+}
+
+export interface AICreditEntry {
+  id: string
+  kind: 'adjust' | 'run'
+  state: 'running' | 'pending' | 'settled' | 'released'
+  operation: string
+  model_name: string
+  point_value: string
+  markup: string
+  held: string
+  points: string
+  available_after: string
+  reason: string
+  created_at: number
+  stages: AICreditStage[]
+}
+
+export interface AICreditPage {
+  balance: { available: string; frozen: string; charged: string }
+  items: AICreditEntry[]
+  total: number
 }

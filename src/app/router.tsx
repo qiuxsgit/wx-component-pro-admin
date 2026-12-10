@@ -30,6 +30,10 @@ import { AppShell } from './AppShell'
 import { RequireAnonymous, RequireSession, RequireUninitialized } from './gates'
 import { SessionBridge } from './SessionBridge'
 
+const AICreditSettingsPage = lazy(() => import('@/features/platform/AICreditSettingsPage')
+  .then(({ AICreditSettingsPage }) => ({ default: AICreditSettingsPage })))
+const AIModelPricesPage = lazy(() => import('@/features/platform/AIModelPricesPage')
+  .then(({ AIModelPricesPage }) => ({ default: AIModelPricesPage })))
 const AIModelsPage = lazy(() => import('@/features/platform/AIModelsPage')
   .then(({ AIModelsPage }) => ({ default: AIModelsPage })))
 const AIAgentPage = lazy(() => import('@/features/platform/AIAgentPage')
@@ -151,6 +155,8 @@ export function AppRoutes() {
           <Route path="platform/settings" element={<SystemSettingsPage />} />
           <Route path="platform/ai-agent" element={<AIAgentPage />} />
           <Route path="platform/ai-models" element={<AIModelsPage />} />
+          <Route path="platform/ai-model-prices" element={<AIModelPricesPage />} />
+          <Route path="platform/ai-credit-settings" element={<AICreditSettingsPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
           <Route path="platform/admin-users" element={<AdminUsersRoute />} />
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />

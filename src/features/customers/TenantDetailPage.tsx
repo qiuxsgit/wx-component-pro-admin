@@ -20,6 +20,7 @@ import type { PlatformTenantDetail } from '@/lib/types'
 
 import { PhoneDisplay, PhoneDisplayScope } from './PhoneDisplay'
 import { useResetPhoneDisplay } from './phoneDisplayContext'
+import { TenantAICredits } from './TenantAICredits'
 import { TenantStatusDialog } from './TenantStatusDialog'
 
 const roleNames: Record<string, string> = {
@@ -75,6 +76,7 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
             <TabsTrigger value="authorizers">微信账号</TabsTrigger>
             <TabsTrigger value="members">成员</TabsTrigger>
             <TabsTrigger value="permissions">角色权限</TabsTrigger>
+            <TabsTrigger value="ai-credits">AI 额度</TabsTrigger>
           </TabsList>
           <TabsContent value="authorizers" className="pt-0">
             {tenant.authorizers.length === 0 ? (
@@ -135,6 +137,7 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
               </Table>
             )}
           </TabsContent>
+          <TabsContent value="ai-credits" className="pt-0"><TenantAICredits tenantId={tenant.tenant_id} /></TabsContent>
           <TabsContent value="permissions" className="grid gap-4 p-4 sm:grid-cols-2">
             {(['admin', 'user'] as const).map((role) => {
               const permissions = tenant.role_permissions[role]
