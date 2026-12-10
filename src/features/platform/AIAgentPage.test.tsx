@@ -1,104 +1,134 @@
-import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { Providers } from '@/app/Providers'
 import { AppRoutes } from '@/app/router'
+import { qk } from '@/lib/queries'
+
+import { AIAgentPage } from './AIAgentPage'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('在公众号编辑 Agent 内独立选择模型', async () => {
-  const user = userEvent.setup()
-  let model = { model_id: '41', model: '当前写作模型' }
-  const save = vi.fn((body: string) => {
-    model = { ...JSON.parse(body), model: '新写作模型' }
-    return Response.json({ code: 200, data: null })
-  })
+const current = {
+  id: '11', name: '公众号标准版', role: 'write', provider_id: '21', provider_name: '通用网关',
+  model: 'model-one', model_name: '写作模型', enabled: true, persona_id: '-1', work_id: '-2', rule_ids: [], skill_ids: ['-4'],
+}
+const backup = { ...current, id: '12', name: '公众号备选', enabled: false }
+const providers = [
+  { id: '21', name: '通用网关', base_url: 'https://one.example.com/v1', key_configured: true },
+  { id: '22', name: '另一网关', base_url: 'https://two.example.com/v1', key_configured: true },
+]
+const ok = (data: unknown) => Response.json({ code: 200, data })
+
+function showPage(extra: (path: string, init?: RequestInit) => Response | Promise<Response> | undefined) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
-    if (path.endsWith('/ai-agent/model') && init?.method === 'PUT') return save(String(init.body))
-    const data = path.endsWith('/setup/status') ? { initialized: true }
-      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
-      : path.endsWith('/prompts') ? { ...model, items: [] }
-      : path.endsWith('/ai-models') ? { items: [
-        { id: '41', name: '当前写作模型', model: 'model-a', key_configured: true },
-        { id: '42', name: '新写作模型', model: 'model-b', key_configured: true },
-      ] } : { items: [] }
-    return Response.json({ code: 200, data })
+    const custom = extra(path, init)
+    if (custom) return custom
+    if (path.endsWith('/setup/status')) return ok({ initialized: true })
+    if (path.endsWith('/auth/me')) return ok({ username: 'ops', role: 'admin' })
+    if (path.endsWith('/ai-agents')) return ok({ items: [current, backup], roles: [{ role: 'write', name: '公众号编辑', active_id: current.id }] })
+    if (path.endsWith('/ai-providers')) return ok({ items: providers })
+    if (path.endsWith('/persona')) return ok({ items: [{ id: '-1', name: '人设' }] })
+    if (path.endsWith('/work')) return ok({ items: [{ id: '-2', name: '工作内容' }] })
+    if (path.endsWith('/skill')) return ok({ items: [{ id: '-4', name: '写作技能' }] })
+    return ok({ items: [] })
   }))
   window.history.pushState({}, '', '/platform/ai-agent')
   render(<Providers><AppRoutes /></Providers>)
-  await user.click(await screen.findByRole('button', { name: '选择模型' }))
+}
+
+it('按提供商加载模型显示名，切换时舍弃之前的结果', async () => {
+  const user = userEvent.setup()
+  let sendFirst = (_response: Response) => {}
+  const first = new Promise<Response>(resolve => { sendFirst = resolve })
+  showPage(path => path.endsWith('/21/models') ? first : path.endsWith('/22/models')
+    ? ok({ items: [{ id: 'model-two', display_name: '排版模型' }] }) : undefined)
+  const row = await screen.findByRole('row', { name: /公众号标准版/ })
+  expect(row).toHaveTextContent('通用网关')
+  expect(row).toHaveTextContent('写作模型')
+  expect(row).not.toHaveTextContent(/https:|model-one/)
+  await user.click(screen.getByRole('button', { name: '新增 Agent' }))
   const dialog = within(screen.getByRole('dialog'))
-  const select = await dialog.findByRole('combobox', { name: '模型' })
-  expect(select).toHaveValue('41')
-  await user.selectOptions(select, '42')
-  await user.click(dialog.getByRole('button', { name: '保存模型绑定' }))
-  expect(await screen.findByText('新写作模型', { exact: true })).toBeInTheDocument()
-  expect(JSON.parse(save.mock.lastCall?.[0] as string)).toEqual({ model_id: '42' })
+  const provider = await dialog.findByRole('combobox', { name: '提供商' })
+  const model = dialog.getByRole('combobox', { name: '模型' })
+  expect(model).toBeDisabled()
+  await user.selectOptions(provider, '21')
+  await user.selectOptions(provider, '22')
+  expect(await dialog.findByRole('option', { name: '排版模型' })).toHaveValue('model-two')
+  sendFirst(ok({ items: [{ id: 'model-one', display_name: '迟到的模型' }] }))
+  expect(dialog.queryByRole('option', { name: '迟到的模型' })).toBeNull()
+  expect(model).toHaveValue('')
 })
 
-it('保留版本冲突时的输入，并独立保存工作内容和恢复续写技能', async () => {
+it('替换时发送当前启用项，启用项没有删除入口', async () => {
   const user = userEvent.setup()
-  const initial = { version: 1, updated_at: '2026-12-08T11:00:00Z', operator_id: null }
-  const persona = { ...initial, id: '-1', version_id: '-1', kind: 'persona', name: '公众号编辑人设', content: '保持自然语气' }
-  let work = { ...initial, id: '-2', version_id: '-2', kind: 'work', name: '公众号编辑职责', content: '编辑公众号正文' }
-  const previous = { ...initial, id: '-5', version_id: '-5', kind: 'skill', stage: 'continue', name: '续写', content: '沿用历史语气' }
-  let skill = { ...previous, version: 2, version_id: '101', content: '延续上文逻辑' }
-  const update = vi.fn<(body: string) => Response>().mockImplementationOnce(() => {
-    work = { ...work, version: 2, version_id: '102', content: '另一位管理员的改动' }
-    return Response.json({ code: 409, message: '此配置已更新' })
-  })
-    .mockImplementationOnce(() => {
-      work = { ...work, version: 3, version_id: '104', content: '负责公众号写作和审稿' }
-      return Response.json({ code: 200, data: work })
+  const status = vi.fn<(body: unknown) => Response>(() => ok(null))
+  showPage((path, init) => path.endsWith('/12/status') ? status(JSON.parse(String(init?.body))) : undefined)
+  const row = await screen.findByRole('row', { name: /公众号标准版/ })
+  expect(within(row).queryByRole('button', { name: '删除' })).toBeNull()
+  await user.click(within(screen.getByRole('row', { name: /公众号备选/ })).getByRole('button', { name: '启用' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByText(/公众号标准版.*自动停用/)).toBeInTheDocument()
+  await user.click(dialog.getByRole('button', { name: '确认启用' }))
+  expect(status).toHaveBeenCalledWith({ enabled: true, expected_active_id: '11' })
+})
+
+it('模型列表失败时可以重试，原 Agent 模型仍可保存', async () => {
+  const user = userEvent.setup()
+  const catalog = vi.fn(() => Response.json({ code: 502, message: '模型目录不可用' }))
+  const save = vi.fn<(body: unknown) => Response>(() => ok(current))
+  showPage((path, init) => path.endsWith('/21/models') ? catalog() : path.endsWith('/ai-agents/11') && init?.method === 'PUT'
+    ? save(JSON.parse(String(init.body))) : undefined)
+  await user.click(within(await screen.findByRole('row', { name: /公众号标准版/ })).getByRole('button', { name: '编辑' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(await dialog.findByText('模型目录不可用')).toBeInTheDocument()
+  expect(dialog.getByRole('combobox', { name: '模型' })).toHaveValue('model-one')
+  await user.click(dialog.getByRole('button', { name: '重试' }))
+  expect(catalog).toHaveBeenCalledTimes(2)
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ provider_id: '21', model: 'model-one', model_name: '写作模型' }))
+})
+
+it('确认期间列表刷新也不能改变已确认的操作与旧启用项', async () => {
+  const user = userEvent.setup()
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  const role = { role: 'write', name: '公众号编辑', active_id: current.id }
+  client.setQueryData(qk.aiAgents, { items: [current, backup], roles: [role] })
+  const change = vi.fn<(body: unknown) => Response>(() => ok(null))
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => String(input).endsWith('/status')
+    ? change(JSON.parse(String(init?.body))) : ok({ items: [current, backup], roles: [role] })))
+  render(<QueryClientProvider client={client}><AIAgentPage /></QueryClientProvider>)
+  await user.click(within(screen.getByRole('row', { name: /公众号备选/ })).getByRole('button', { name: '启用' }))
+  expect(within(screen.getByRole('dialog')).getByText(/公众号标准版.*自动停用/)).toBeInTheDocument()
+  const other = { ...current, id: '13', name: '另一位管理员启用的 Agent' }
+  await act(async () => client.setQueryData(qk.aiAgents, { items: [{ ...current, enabled: false }, backup, other], roles: [{ ...role, active_id: other.id }] }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认启用' }))
+  expect(change).toHaveBeenCalledWith({ enabled: true, expected_active_id: '11' })
+})
+
+it('启用冲突后亮出新的替换对象并再次确认', async () => {
+  const user = userEvent.setup()
+  const next = { ...current, id: '13', name: '已切换的 Agent' }
+  let stale = false
+  const status = vi.fn<(body: unknown) => Response>().mockImplementationOnce(() => {
+    stale = true
+    return Response.json({ code: 409, subCode: 40918, message: '该角色的启用项已变更，请重新确认' })
+  }).mockImplementation(() => ok(null))
+  showPage((path, init) => {
+    if (path.endsWith('/12/status')) return status(JSON.parse(String(init?.body)))
+    if (stale && path.endsWith('/ai-agents')) return ok({
+      items: [{ ...current, enabled: false }, backup, next], roles: [{ role: 'write', name: '公众号编辑', active_id: next.id }],
     })
-  const restore = vi.fn<(body: string) => Response>(() => {
-    skill = { ...previous, version: 3, version_id: '103' }
-    return Response.json({ code: 200, data: skill })
   })
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input)
-    if (path.endsWith('/prompts/-2')) return update(String(init?.body))
-    if (path.endsWith('/prompts/-5/restore')) return restore(String(init?.body))
-    const data = path.endsWith('/setup/status') ? { initialized: true }
-      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
-      : path.endsWith('/prompts/-5/versions') ? { items: [skill, previous] }
-      : path.endsWith('/prompts') ? { model: 'editor-model', items: [persona, work, skill] }
-      : { items: [] }
-    return Response.json({ code: 200, data })
-  }))
-
-  window.history.pushState({}, '', '/platform/ai-agent')
-  render(<Providers><AppRoutes /></Providers>)
-  await user.click(await screen.findByRole('tab', { name: '工作内容' }))
-  await user.click(screen.getByRole('button', { name: '编辑公众号编辑职责' }))
-  let dialog = within(screen.getByRole('dialog'))
-  const body = dialog.getByLabelText('配置正文')
-  await user.clear(body)
-  await user.type(body, '负责公众号写作和审稿')
-  await user.click(dialog.getByRole('button', { name: '保存并生效' }))
-  expect(await dialog.findByText('此配置已更新')).toBeInTheDocument()
-  expect(body).toHaveValue('负责公众号写作和审稿')
-  expect(dialog.getByText(/当前版本 v1/)).toBeInTheDocument()
-  await user.keyboard('{Escape}')
-  expect(await screen.findByText('另一位管理员的改动')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: '编辑公众号编辑职责' }))
-  dialog = within(screen.getByRole('dialog'))
-  await user.clear(dialog.getByLabelText('配置正文'))
-  await user.type(dialog.getByLabelText('配置正文'), '负责公众号写作和审稿')
-  await user.click(dialog.getByRole('button', { name: '保存并生效' }))
-  expect(await screen.findByText('负责公众号写作和审稿')).toBeInTheDocument()
-  expect(JSON.parse(update.mock.lastCall?.[0] as string)).toEqual({ content: '负责公众号写作和审稿', expected_version: 2 })
-
-  await user.click(screen.getByRole('tab', { name: '人设' }))
-  expect(screen.getByText('保持自然语气')).toBeInTheDocument()
-  await user.click(screen.getByRole('tab', { name: '技能' }))
-  await user.click(screen.getByRole('button', { name: '版本记录续写' }))
-  dialog = within(screen.getByRole('dialog'))
-  await user.click(await dialog.findByRole('button', { name: '查看版本 v1' }))
-  expect(dialog.getByText('沿用历史语气')).toBeInTheDocument()
-  await user.click(dialog.getByRole('button', { name: '恢复此版本' }))
-  expect(await screen.findByRole('cell', { name: 'v3' })).toBeInTheDocument()
-  expect(JSON.parse(restore.mock.lastCall?.[0] as string)).toEqual({ version_id: '-5', expected_version: 2 })
+  await user.click(within(await screen.findByRole('row', { name: /公众号备选/ })).getByRole('button', { name: '启用' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.click(dialog.getByRole('button', { name: '确认启用' }))
+  expect(await dialog.findByText(/已切换的 Agent.*自动停用/)).toBeInTheDocument()
+  await user.click(dialog.getByRole('button', { name: '确认启用' }))
+  expect(status.mock.calls.map(([body]) => body)).toEqual([
+    { enabled: true, expected_active_id: '11' }, { enabled: true, expected_active_id: '13' },
+  ])
 })

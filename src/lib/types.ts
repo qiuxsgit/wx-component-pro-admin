@@ -581,27 +581,57 @@ export interface SmsProvidersUpdate {
   }[]
 }
 
-export type AIAgentPromptKind = 'persona' | 'work' | 'rule' | 'skill'
+export type AIAssetKind = 'persona' | 'work' | 'rule' | 'skill'
+export type AIAgentRole = 'write' | 'format' | 'continue' | 'review'
 
-export interface AIAgentPromptVersion {
-  version_id: string
-  version: number
+export interface AIAsset {
+  id: string
+  kind: AIAssetKind
+  name: string
   content: string
-  operator_id: string | null
-  updated_at: string
+  references: number
 }
 
-export interface AIAgentPrompt extends AIAgentPromptVersion {
+export interface AIProvider {
   id: string
   name: string
-  kind: AIAgentPromptKind
-  stage: string
+  base_url: string
+  protocol: string
+  key_configured: boolean
+  references: number
 }
 
-export interface AIAgentPrompts {
+export type AIProviderInput = Pick<AIProvider, 'name' | 'base_url' | 'protocol'> & { api_key: string }
+
+export interface AIProviderModel {
+  id: string
+  display_name: string
+}
+
+export interface AIModelChoice {
+  provider_id: string
   model: string
-  model_id: string | null
-  items: AIAgentPrompt[]
+  model_name: string
+}
+
+export interface AIAgentInput extends AIModelChoice {
+  name: string
+  role: AIAgentRole
+  persona_id: string
+  work_id: string
+  rule_ids: string[]
+  skill_ids: string[]
+}
+
+export interface AIAgent extends AIAgentInput {
+  id: string
+  provider_name: string
+  enabled: boolean
+}
+
+export interface AIAgentList {
+  items: AIAgent[]
+  roles: { role: AIAgentRole; name: string; active_id: string | null }[]
 }
 
 export interface AIModelBillingLimits {
@@ -610,22 +640,14 @@ export interface AIModelBillingLimits {
   output_field: string
 }
 
-export interface AIModel {
-  id: string
-  name: string
-  endpoint: string
-  model: string
+export interface AIModelBillingInput extends AIModelChoice {
   markup: string
-  key_configured: boolean
-  billing_limits?: AIModelBillingLimits
+  billing_limits: AIModelBillingLimits
 }
 
-export type AIModelInput = Omit<AIModel, 'id' | 'key_configured'> & { api_key: string }
-
-export interface AIModels {
-  items: AIModel[]
-  active_id: string | null
-  current_model: string
+export interface AIModel extends AIModelBillingInput {
+  id: string
+  provider_name: string
 }
 
 export interface AIPriceRates {

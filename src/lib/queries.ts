@@ -2,15 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, toQuery, uploadToGFS } from './api'
 import type {
-  AIAgentPrompt,
-  AIAgentPromptVersion,
-  AIAgentPrompts,
+  AIAgent,
+  AIAgentInput,
+  AIAgentList,
+  AIAsset,
+  AIAssetKind,
+  AIProvider,
+  AIProviderInput,
+  AIProviderModel,
   AICreditPage,
   AICreditSettings,
   AICreditUsage,
   AIModel,
-  AIModelInput,
-  AIModels,
+  AIModelBillingInput,
   AIPriceInput,
   AIPriceVersion,
   AuthIdentity,
@@ -77,12 +81,14 @@ export const qk = {
   platformDashboard: ['platform', 'dashboard'] as const,
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
-  aiModels: ['platform', 'ai-models'] as const,
+  aiBilling: ['platform', 'ai-model-prices', 'billing'] as const,
+  aiAgents: ['platform', 'ai-agents'] as const,
+  aiAssets: ['platform', 'ai-assets'] as const,
+  aiProviders: ['platform', 'ai-providers'] as const,
+  aiProviderModels: (id: string) => ['platform', 'ai-providers', id, 'models'] as const,
   aiPrices: ['platform', 'ai-model-prices'] as const,
   aiCreditSettings: ['platform', 'ai-credit-settings'] as const,
   aiCredits: (id: string) => ['platform', 'tenants', id, 'ai-credits'] as const,
-  aiAgentPrompts: ['platform', 'ai-agent', 'prompts'] as const,
-  aiAgentPromptVersions: (id: string) => ['platform', 'ai-agent', 'prompt-versions', id] as const,
   customerAccounts: ['customers', 'accounts'] as const,
   platformTenants: ['customers', 'tenants'] as const,
   platformTenant: (id: string) => ['customers', 'tenant', id] as const,
@@ -864,96 +870,100 @@ export function requestAccountPhone(accountId: string, signal: AbortSignal) {
   return apiPost<{ phone: string }>(`/accounts/${encodeURIComponent(accountId)}/phone`, undefined, { signal })
 }
 
-const AI_AGENT_PROMPTS_PATH = '/platform/ai-agent/prompts'
+const AI_AGENTS_PATH = '/platform/ai-agents'
+const AI_ASSETS_PATH = '/platform/ai-assets'
+const AI_PROVIDERS_PATH = '/platform/ai-providers'
+const AI_PRICES_PATH = '/platform/ai-model-prices'
+const aiRecordPath = (base: string, id: string) => `${base}/${encodeURIComponent(id)}`
 
-export function useAIAgentPrompts() {
-  return useQuery({
-    queryKey: qk.aiAgentPrompts,
-    queryFn: ({ signal }) => apiGet<AIAgentPrompts>(AI_AGENT_PROMPTS_PATH, { signal }),
+export function useAIAgents() {
+  return useQuery({ queryKey: qk.aiAgents, queryFn: ({ signal }) => apiGet<AIAgentList>(AI_AGENTS_PATH, { signal }) })
+}
+
+export function useSaveAIAgent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: AIAgentInput }) => id
+      ? apiPut<AIAgent>(aiRecordPath(AI_AGENTS_PATH, id), input)
+      : apiPost<AIAgent>(AI_AGENTS_PATH, input),
+    onSuccess: () => Promise.all([qk.aiAgents, qk.aiAssets, qk.aiProviders].map(queryKey => qc.invalidateQueries({ queryKey }))),
   })
 }
 
-export function useAIAgentPromptVersions(id: string, enabled: boolean) {
+export function useChangeAIAgent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status?: { enabled: boolean; expected_active_id: string | null } }) => status
+      ? apiPut<null>(`${aiRecordPath(AI_AGENTS_PATH, id)}/status`, status)
+      : apiDelete<null>(aiRecordPath(AI_AGENTS_PATH, id)),
+    onSuccess: () => Promise.all([qk.aiAgents, qk.aiAssets, qk.aiProviders].map(queryKey => qc.invalidateQueries({ queryKey }))),
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 409) return qc.invalidateQueries({ queryKey: qk.aiAgents })
+    },
+  })
+}
+
+export function useAIAssets(kind: AIAssetKind, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: qk.aiAgentPromptVersions(id),
-    queryFn: ({ signal }) => apiGet<{ items: AIAgentPromptVersion[] }>(
-      `${AI_AGENT_PROMPTS_PATH}/${encodeURIComponent(id)}/versions`, { signal },
-    ),
+    queryKey: [...qk.aiAssets, kind],
+    queryFn: ({ signal }) => apiGet<{ items: AIAsset[] }>(`${AI_ASSETS_PATH}/${kind}`, { signal }),
   })
 }
 
-type PromptChange =
-  | { action: 'create'; name: string; content: string }
-  | { action: 'edit'; id: string; content: string; expected_version: number }
-  | { action: 'restore'; id: string; version_id: string; expected_version: number }
-
-export function useSaveAIAgentPrompt() {
+export function useSaveAIAsset(kind: AIAssetKind) {
   const qc = useQueryClient()
+  const path = `${AI_ASSETS_PATH}/${kind}`
   return useMutation({
-    mutationFn: (change: PromptChange) => {
-      if (change.action === 'create') {
-        return apiPost<AIAgentPrompt>(`${AI_AGENT_PROMPTS_PATH}/rules`, { name: change.name, content: change.content })
-      }
-      const { action, id, ...body } = change
-      const path = `${AI_AGENT_PROMPTS_PATH}/${encodeURIComponent(id)}`
-      return action === 'edit' ? apiPut<AIAgentPrompt>(path, body) : apiPost<AIAgentPrompt>(`${path}/restore`, body)
+    mutationFn: ({ id, input }: { id?: string; input?: { name: string; content: string } }) => {
+      if (!input) return apiDelete<null>(aiRecordPath(path, id!))
+      return id ? apiPut<AIAsset>(aiRecordPath(path, id), input) : apiPost<AIAsset>(path, input)
     },
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === 409) {
-        void qc.invalidateQueries({ queryKey: qk.aiAgentPrompts })
-      }
-    },
-    onSuccess: (saved) => {
-      qc.setQueryData<AIAgentPrompts>(qk.aiAgentPrompts, (current) => {
-        if (!current) return current
-        const exists = current.items.some(({ id }) => id === saved.id)
-        return { ...current, items: exists ? current.items.map((item) => item.id === saved.id ? saved : item) : [...current.items, saved] }
-      })
-      void qc.invalidateQueries({ queryKey: qk.aiAgentPrompts })
-      void qc.invalidateQueries({ queryKey: qk.aiAgentPromptVersions(saved.id) })
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...qk.aiAssets, kind] }),
   })
 }
 
-const AI_MODELS_PATH = '/platform/ai-models'
-
-export function useAIModels() {
+export function useAIProviders(enabled = true) {
   return useQuery({
-    queryKey: qk.aiModels,
-    queryFn: ({ signal }) => apiGet<AIModels>(AI_MODELS_PATH, { signal }),
+    enabled,
+    queryKey: qk.aiProviders,
+    queryFn: ({ signal }) => apiGet<{ items: AIProvider[] }>(AI_PROVIDERS_PATH, { signal }),
   })
 }
 
-export function useSaveAIModel() {
+export function useAIProviderModels(providerId: string) {
+  return useQuery({
+    enabled: !!providerId,
+    queryKey: qk.aiProviderModels(providerId),
+    queryFn: ({ signal }) => apiGet<{ items: AIProviderModel[] }>(`${aiRecordPath(AI_PROVIDERS_PATH, providerId)}/models`, { signal }),
+  })
+}
+
+export function useSaveAIProvider() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, input }: { id?: string; input: AIModelInput }) =>
-      id ? apiPut<AIModel>(`${AI_MODELS_PATH}/${encodeURIComponent(id)}`, input)
-        : apiPost<AIModel>(AI_MODELS_PATH, input),
-    onSuccess: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: qk.aiModels }),
-        qc.invalidateQueries({ queryKey: qk.aiAgentPrompts }),
-      ])
+    mutationFn: ({ id, input }: { id?: string; input?: AIProviderInput }) => {
+      if (!input) return apiDelete<null>(aiRecordPath(AI_PROVIDERS_PATH, id!))
+      return id ? apiPut<AIProvider>(aiRecordPath(AI_PROVIDERS_PATH, id), input) : apiPost<AIProvider>(AI_PROVIDERS_PATH, input)
     },
+    onSuccess: () => Promise.all([qk.aiProviders, qk.aiAgents, qk.aiBilling].map(queryKey => qc.invalidateQueries({ queryKey }))),
   })
 }
 
-export function useBindOfficialAIAgentModel() {
+export function useAIModelBilling() {
+  return useQuery({
+    queryKey: qk.aiBilling,
+    queryFn: ({ signal }) => apiGet<{ items: AIModel[] }>(`${AI_PRICES_PATH}/billing`, { signal }),
+  })
+}
+
+export function useSaveAIModelBilling() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (model_id: string) => apiPut<null>('/platform/ai-agent/model', { model_id }),
-    onSuccess: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: qk.aiModels }),
-        qc.invalidateQueries({ queryKey: qk.aiAgentPrompts }),
-      ])
-    },
+    mutationFn: (input: AIModelBillingInput) => apiPut<AIModel>(`${AI_PRICES_PATH}/billing`, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiBilling }),
   })
 }
-
-const AI_PRICES_PATH = '/platform/ai-model-prices'
 
 export function useAIModelPrices() {
   return useQuery({

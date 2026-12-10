@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -11,9 +10,10 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useAIModelPrices, useAIModels, useDeleteAIModelPrice } from '@/lib/queries'
+import { useAIModelBilling, useAIModelPrices, useDeleteAIModelPrice } from '@/lib/queries'
 import type { AIModel, AIPriceRates, AIPriceVersion } from '@/lib/types'
 import { AIModelPriceEditor } from './AIModelPriceForm'
+import { AIModelBillingEditor } from './AIModelBillingEditor'
 import { beijingDate, clockTime, modelIdentifier, priceFields, weekdays } from './aiModelPricing'
 
 function weekdayText(mask: number) {
@@ -92,7 +92,7 @@ function PriceRow({ version, models, onNotice }: {
 }) {
   const [expanded, setExpanded] = useState(false)
   const model = models.find((item) => item.id === version.model_id)
-  const name = model?.name ?? `#${version.model_id}`
+  const name = model?.model_name ?? `#${version.model_id}`
   const time = beijingDate(version.effective_at).replace('T', ' ')
   return (
     <>
@@ -104,7 +104,7 @@ function PriceRow({ version, models, onNotice }: {
             {expanded ? <ChevronDown /> : <ChevronRight />}
           </Button>
         </TableCell>
-        <TableCell><div className="font-medium">{name}</div>{model && <div className="text-xs text-muted">{modelIdentifier(model, models)}</div>}</TableCell>
+        <TableCell><div className="font-medium">{name}</div>{model && <div className="text-xs text-muted">{modelIdentifier(model)}</div>}</TableCell>
         <TableCell className="whitespace-nowrap tabular-nums">{time}</TableCell>
         <RateCells rates={version} />
         <TableCell className="whitespace-nowrap">{version.windows.length ? `${version.windows.length} 个时段` : '全天同价'}</TableCell>
@@ -125,7 +125,7 @@ function PriceRow({ version, models, onNotice }: {
 }
 
 export function AIModelPricesPage() {
-  const models = useAIModels()
+  const models = useAIModelBilling()
   const pricing = useAIModelPrices()
   const [notice, setNotice] = useState('')
   const items = models.data?.items ?? []
@@ -133,14 +133,25 @@ export function AIModelPricesPage() {
   return (
     <>
       <PageHeader title="AI 模型定价" description="每行是一个模型的定价版本，单价为元 / 百万 Token。展开可查看时段档。"
-        actions={<AIModelPriceEditor models={items} onSaved={() => setNotice('定价版本已保存')} />} />
+        actions={<><AIModelBillingEditor onSaved={() => setNotice('用量配置已保存')} />
+          <AIModelPriceEditor models={items} onSaved={() => setNotice('定价版本已保存')} /></>} />
       {notice && <p role="status" className="mb-4 rounded-md border border-ok-bd bg-ok-bg px-3 py-2 text-sm text-ok">{notice}</p>}
       {failed && <ErrorBanner title="加载模型定价失败" error={failed.error} onRetry={() => void failed.refetch()} />}
       {(models.isPending || pricing.isPending) && <Skeleton className="h-36" />}
+      {items.length > 0 && <Card className="mb-4 overflow-hidden">
+        <Table aria-label="模型计费用量"><TableHeader><TableRow><TableHead>提供商与模型</TableHead><TableHead>加价倍率</TableHead>
+          <TableHead>输入 Token 上限</TableHead><TableHead>输出 Token 上限</TableHead><TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
+          <TableBody>{items.map(model => <TableRow key={model.id}>
+            <TableCell><div>{model.model_name}</div><div className="text-xs text-muted">{model.provider_name}</div></TableCell>
+            <TableCell>{model.markup}</TableCell><TableCell>{model.billing_limits?.input_limit || '—'}</TableCell>
+            <TableCell>{model.billing_limits?.output_limit || '—'}</TableCell>
+            <TableCell className="text-right"><AIModelBillingEditor item={model} onSaved={() => setNotice('用量配置已保存')} /></TableCell>
+          </TableRow>)}</TableBody>
+        </Table>
+      </Card>}
       {pricing.data && models.data && <Card className="overflow-hidden">
         {pricing.data.items.length === 0 ? <div className="p-4">
           <EmptyState title="暂无定价版本" />
-          {items.length === 0 && <div className="text-center"><Button asChild variant="link"><Link to="/platform/ai-models">配置模型</Link></Button></div>}
         </div> : <Table>
           <TableHeader><TableRow>
             <TableHead className="w-10"><span className="sr-only">时段明细</span></TableHead>

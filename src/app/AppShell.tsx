@@ -1,4 +1,4 @@
-import { Bot, Boxes, Cpu, Building2, Globe, KeyRound, LayoutDashboard, LogOut, ListOrdered, MessageSquare, Monitor, Moon, Radio, ScanSearch, ShieldCheck, SlidersHorizontal, Sun, Users, Wallet } from 'lucide-react'
+import { Bot, Boxes, Building2, Cpu, FileText, Globe, KeyRound, LayoutDashboard, LogOut, ListOrdered, MessageSquare, Monitor, Moon, Radio, ScanSearch, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, Sun, UserRound, Users, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -28,12 +28,18 @@ const navigation = [
     { to: '/platform/token-audit', label: '令牌流水', icon: KeyRound },
     { to: '/platform/reconcile', label: '对账', icon: ScanSearch },
   ] },
+  { label: 'AI 管理', links: [
+    { to: '/platform/ai-providers', label: '提供商', icon: Cpu },
+    { to: '/platform/ai-agent', label: 'Agents', icon: Bot },
+    { to: '/platform/ai-assets/persona', label: '人设', icon: UserRound },
+    { to: '/platform/ai-assets/work', label: '工作内容', icon: FileText },
+    { to: '/platform/ai-assets/rule', label: '规则', icon: ScrollText },
+    { to: '/platform/ai-assets/skill', label: '技能', icon: Sparkles },
+  ] },
   { label: '平台设置', links: [
     { to: '/platform/settings', label: '系统设置', icon: SlidersHorizontal },
-    { to: '/platform/ai-models', label: 'AI 模型', icon: Cpu },
     { to: '/platform/ai-model-prices', label: 'AI 模型定价', icon: ListOrdered },
     { to: '/platform/ai-credit-settings', label: 'AI 计费', icon: Wallet },
-    { to: '/platform/ai-agent', label: 'AI Agent', icon: Bot },
     { to: '/platform/sms-providers', label: '短信供应商', icon: MessageSquare },
     { to: '/platform/public-site', label: '官网设置', icon: Globe },
   ] },

@@ -15,7 +15,6 @@ export function clockTime(minutes: number) {
   return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
 }
 
-export function modelIdentifier(model: AIModel, models: AIModel[]) {
-  const duplicate = models.some((other) => other.id !== model.id && other.name === model.name && other.model === model.model)
-  return duplicate ? model.model + ' · #' + model.id : model.model
+export function modelIdentifier(model: AIModel) {
+  return `${model.provider_name} · ${model.model}`
 }

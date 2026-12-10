@@ -138,7 +138,7 @@ function PriceForm({ models, version, onSaved }: {
                 value={modelId} onChange={(event) => setModelId(event.target.value)} required>
                 <option value="">请选择模型</option>
                 {models.map((model) => (
-                  <option key={model.id} value={model.id}>{model.name} · {modelIdentifier(model, models)}
+                  <option key={model.id} value={model.id}>{model.model_name} · {modelIdentifier(model)}
                   </option>
                 ))}
               </select>

@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('展开当前时段并新增独立的模型定价版本', async () => {
   const user = userEvent.setup()
-  const model = { id: '9007199254740993', name: '写作模型', model: 'editor-standard', markup: '1.5', key_configured: true }
+  const model = { id: '9007199254740993', model_name: '写作模型', model: 'editor-standard', provider_id: '1', provider_name: '通用网关', markup: '1.5', billing_limits: { input_limit: 8000, output_limit: 2000 } }
   const base = { input_miss_cost: '2', input_hit_cost: '0.12345678', output_cost: '8' }
   const version = {
     ...base, id: '-9007199254740993', effective_at: '2026-12-01T00:00:00Z', model_id: model.id,
@@ -28,7 +28,7 @@ it('展开当前时段并新增独立的模型定价版本', async () => {
     if (path.endsWith('/ai-model-prices') && init?.method === 'POST') return save(String(init.body))
     const data = path.endsWith('/setup/status') ? { initialized: true }
       : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
-      : path.endsWith('/ai-models') ? { items: [model], active_id: model.id, current_model: model.name }
+      : path.endsWith('/ai-model-prices/billing') ? { items: [model] }
       : { items }
     return Response.json({ code: 200, data })
   }))

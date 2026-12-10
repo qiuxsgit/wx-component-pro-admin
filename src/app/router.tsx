@@ -34,8 +34,10 @@ const AICreditSettingsPage = lazy(() => import('@/features/platform/AICreditSett
   .then(({ AICreditSettingsPage }) => ({ default: AICreditSettingsPage })))
 const AIModelPricesPage = lazy(() => import('@/features/platform/AIModelPricesPage')
   .then(({ AIModelPricesPage }) => ({ default: AIModelPricesPage })))
-const AIModelsPage = lazy(() => import('@/features/platform/AIModelsPage')
-  .then(({ AIModelsPage }) => ({ default: AIModelsPage })))
+const AIProvidersPage = lazy(() => import('@/features/platform/AIProvidersPage')
+  .then(({ AIProvidersPage }) => ({ default: AIProvidersPage })))
+const AIAgentAssetPage = lazy(() => import('@/features/platform/AIAgentAssetPage')
+  .then(({ AIAgentAssetPage }) => ({ default: AIAgentAssetPage })))
 const AIAgentPage = lazy(() => import('@/features/platform/AIAgentPage')
   .then(({ AIAgentPage }) => ({ default: AIAgentPage })))
 const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettingsPage')
@@ -154,7 +156,12 @@ export function AppRoutes() {
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
           <Route path="platform/settings" element={<SystemSettingsPage />} />
           <Route path="platform/ai-agent" element={<AIAgentPage />} />
-          <Route path="platform/ai-models" element={<AIModelsPage />} />
+          <Route path="platform/ai-models" element={<Navigate to="/platform/ai-model-prices" replace />} />
+          <Route path="platform/ai-providers" element={<AIProvidersPage />} />
+          <Route path="platform/ai-assets/persona" element={<AIAgentAssetPage key="persona" kind="persona" />} />
+          <Route path="platform/ai-assets/work" element={<AIAgentAssetPage key="work" kind="work" />} />
+          <Route path="platform/ai-assets/rule" element={<AIAgentAssetPage key="rule" kind="rule" />} />
+          <Route path="platform/ai-assets/skill" element={<AIAgentAssetPage key="skill" kind="skill" />} />
           <Route path="platform/ai-model-prices" element={<AIModelPricesPage />} />
           <Route path="platform/ai-credit-settings" element={<AICreditSettingsPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
