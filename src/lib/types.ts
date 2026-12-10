@@ -600,7 +600,14 @@ export interface AIAgentPrompt extends AIAgentPromptVersion {
 
 export interface AIAgentPrompts {
   model: string
+  model_id: string | null
   items: AIAgentPrompt[]
+}
+
+export interface AIModelBillingLimits {
+  input_limit: number
+  output_limit: number
+  output_field: string
 }
 
 export interface AIModel {
@@ -610,6 +617,7 @@ export interface AIModel {
   model: string
   markup: string
   key_configured: boolean
+  billing_limits?: AIModelBillingLimits
 }
 
 export type AIModelInput = Omit<AIModel, 'id' | 'key_configured'> & { api_key: string }

@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatTime } from '@/lib/format'
-import { useAIAgentPrompts, useAIAgentPromptVersions, useSaveAIAgentPrompt } from '@/lib/queries'
+import { useAIAgentPrompts, useAIAgentPromptVersions, useAIModels, useBindOfficialAIAgentModel, useSaveAIAgentPrompt } from '@/lib/queries'
 import type { AIAgentPrompt, AIAgentPromptKind, AIAgentPromptVersion } from '@/lib/types'
 
 const groups: { kind: AIAgentPromptKind; label: string; description: string }[] = [
@@ -162,9 +162,51 @@ function PromptActions({ item, onSaved }: { item: AIAgentPrompt; onSaved: Saved 
   return <div className="flex justify-end gap-1"><PromptHistory item={item} onSaved={onSaved} /><PromptEditor item={item} onSaved={onSaved} /></div>
 }
 
+function AgentModelForm({ currentId, onSaved }: { currentId: string | null; onSaved: () => void }) {
+  const [modelId, setModelId] = useState(currentId ?? '')
+  const models = useAIModels()
+  const save = useBindOfficialAIAgentModel()
+  const options = models.data?.items.filter((item) => item.key_configured) ?? []
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (modelId && modelId !== currentId) save.mutate(modelId, { onSuccess: onSaved })
+  }
+
+  return (
+    <DialogContent className="w-[30rem]" closeDisabled={save.isPending}>
+      <DialogHeader>
+        <DialogTitle>选择模型</DialogTitle>
+        <DialogDescription>公众号编辑 Agent 从下一次任务开始使用所选模型。</DialogDescription>
+      </DialogHeader>
+      <form className="flex min-h-0 flex-col" onSubmit={submit}>
+        <DialogBody className="space-y-3">
+          {models.isPending && <Skeleton className="h-12" />}
+          {models.isError && <ErrorBanner title="加载模型失败" error={models.error} onRetry={() => void models.refetch()} />}
+          {save.isError && <ErrorBanner title="保存模型绑定失败" error={save.error} />}
+          {models.data && options.length === 0 && <EmptyState title="暂无可用模型" />}
+          {options.length > 0 && <div className="space-y-1">
+            <Label htmlFor="official-agent-model">模型</Label>
+            <select id="official-agent-model" className="h-9 w-full rounded-md border border-border-strong bg-bg px-2 text-sm text-fg"
+              value={modelId} onChange={(event) => setModelId(event.currentTarget.value)} required>
+              <option value="" disabled>请选择模型</option>
+              {options.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.model}</option>)}
+            </select>
+          </div>}
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild><Button type="button" variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
+          <Button type="submit" disabled={save.isPending || !modelId || modelId === currentId || !options.some((item) => item.id === modelId)}>保存模型绑定</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  )
+}
+
 export function AIAgentPage() {
   const prompts = useAIAgentPrompts()
   const [notice, setNotice] = useState('')
+  const [modelOpen, setModelOpen] = useState(false)
   const onSaved: Saved = (item) => setNotice(`${item.name} v${item.version} 已生效`)
 
   return (
@@ -176,6 +218,13 @@ export function AIAgentPage() {
       {prompts.data ? <>
         <Card className="mb-4 flex flex-row items-center gap-3 p-4 text-sm">
           <span className="text-muted">当前模型</span><span className="font-medium">{prompts.data.model || '未配置'}</span>
+          <Dialog open={modelOpen} onOpenChange={setModelOpen}>
+            <DialogTrigger asChild><Button variant="outline" size="sm">选择模型</Button></DialogTrigger>
+            {modelOpen && <AgentModelForm currentId={prompts.data.model_id} onSaved={() => {
+              setModelOpen(false)
+              setNotice('Agent 模型已保存')
+            }} />}
+          </Dialog>
           <Button asChild variant="link" size="sm"><Link to="/platform/ai-models">管理模型</Link></Button>
         </Card>
         <Card>

@@ -4,7 +4,6 @@ import { useState, type FormEvent } from 'react'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { PageHeader } from '@/components/PageHeader'
-import { StatusPill } from '@/components/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -12,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useActivateAIModel, useAIModels, useSaveAIModel } from '@/lib/queries'
+import { useAIModels, useSaveAIModel } from '@/lib/queries'
 import type { AIModel, AIModelInput } from '@/lib/types'
 
 const moneyPattern = /^(0|[1-9][0-9]{0,9})(\.[0-9]{1,8})?$/
@@ -54,13 +53,19 @@ function ModelForm({ item, onSaved }: { item?: AIModel; onSaved: () => void }) {
   const markup = input.markup.trim()
   const markupInvalid = !moneyPattern.test(markup) || markup.startsWith('0')
 
-  function change(key: keyof AIModelInput, value: string) {
+  function change(key: Exclude<keyof AIModelInput, 'billing_limits'>, value: string) {
     setInput((previous) => ({ ...previous, [key]: value }))
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!markupInvalid) mutation.mutate({ id: item?.id, input }, { onSuccess: onSaved })
+    const form = new FormData(event.currentTarget)
+    const billing_limits = {
+      input_limit: Number(form.get('input_limit')),
+      output_limit: Number(form.get('output_limit')),
+      output_field: String(form.get('output_field') ?? ''),
+    }
+    if (!markupInvalid) mutation.mutate({ id: item?.id, input: { ...input, billing_limits } }, { onSuccess: onSaved })
   }
 
   return (
@@ -90,6 +95,31 @@ function ModelForm({ item, onSaved }: { item?: AIModel; onSaved: () => void }) {
             <Input id="ai-model-markup" inputMode="decimal" value={input.markup} onChange={(event) => change('markup', event.target.value)} required />
             <p className="text-xs text-muted">最低 1 倍，最多八位小数。</p>
           </div>
+          <fieldset className="space-y-2 border-t border-border pt-2">
+            <legend className="text-sm font-medium">计费用量上限</legend>
+            <p className="text-xs text-muted">使用工作空间扣点时填写，按单次模型调用计算。</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="ai-model-input-limit">输入 Token 上限</Label>
+                <Input id="ai-model-input-limit" name="input_limit" type="number" min={1} max={Number.MAX_SAFE_INTEGER}
+                  defaultValue={item?.billing_limits?.input_limit || ''} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ai-model-output-limit">输出 Token 上限</Label>
+                <Input id="ai-model-output-limit" name="output_limit" type="number" min={1} max={Number.MAX_SAFE_INTEGER}
+                  defaultValue={item?.billing_limits?.output_limit || ''} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="ai-model-output-field">输出上限参数</Label>
+              <select id="ai-model-output-field" name="output_field" defaultValue={item?.billing_limits?.output_field ?? ''}
+                className="h-9 w-full rounded-md border border-border-strong bg-bg px-2 text-sm text-fg">
+                <option value="">未配置</option>
+                <option value="max_tokens">max_tokens</option>
+                <option value="max_completion_tokens">max_completion_tokens</option>
+              </select>
+            </div>
+          </fieldset>
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild><Button type="button" variant="outline" disabled={mutation.isPending}>取消</Button></DialogClose>
@@ -100,62 +130,31 @@ function ModelForm({ item, onSaved }: { item?: AIModel; onSaved: () => void }) {
   )
 }
 
-function ActivateModel({ item, onActivated }: { item: AIModel; onActivated: () => void }) {
-  const [open, setOpen] = useState(false)
-  const activate = useActivateAIModel()
-  return (
-    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) activate.reset() }}>
-      <DialogTrigger asChild>
-        <Button variant="link" size="sm" aria-label={`设为当前模型 ${item.name}`} disabled={!item.key_configured}>设为当前模型</Button>
-      </DialogTrigger>
-      <DialogContent className="w-[30rem]" closeDisabled={activate.isPending}>
-        <DialogHeader>
-          <DialogTitle>切换公众号编辑模型</DialogTitle>
-          <DialogDescription>切换后，新发起的 AI 操作将使用 {item.name}。</DialogDescription>
-        </DialogHeader>
-        {activate.isError ? <DialogBody><ErrorBanner title="切换模型失败" error={activate.error} /></DialogBody> : null}
-        <DialogFooter>
-          <DialogClose asChild><Button variant="outline" disabled={activate.isPending}>取消</Button></DialogClose>
-          <Button disabled={activate.isPending} onClick={() => activate.mutate(item.id, {
-            onSuccess: () => { setOpen(false); onActivated() },
-          })}>确认切换</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 export function AIModelsPage() {
   const models = useAIModels()
   const [notice, setNotice] = useState('')
   return (
     <>
-      <PageHeader title="AI 模型" description="为公众号编辑器配置模型连接和加价倍率。"
+      <PageHeader title="AI 模型" description="管理 Agent 可选的模型、连接和加价倍率。"
         actions={<ModelEditor onSaved={() => setNotice('模型已保存')} />} />
       {notice ? <div role="status" className="mb-4 rounded-md border border-ok-bd bg-ok-bg px-3 py-2 text-sm text-ok">{notice}</div> : null}
       {models.isError ? <ErrorBanner title="加载模型配置失败" error={models.error} onRetry={() => void models.refetch()} /> : null}
       {models.isPending ? <Skeleton className="h-40" /> : null}
       {models.data ? <Card className="overflow-hidden">
-        {!models.data.active_id && models.data.current_model ? <p className="border-b border-border bg-bg px-4 py-3 text-sm text-muted">
-          当前使用服务端配置的模型 {models.data.current_model}。在此选择模型后，新任务将切换。
-        </p> : null}
         {models.data.items.length === 0 ? <div className="p-4"><EmptyState title="暂无后台配置的模型" /></div> : <Table>
           <TableHeader><TableRow>
-            <TableHead>模型</TableHead><TableHead>公众号编辑器</TableHead>
+            <TableHead>模型</TableHead>
             <TableHead className="text-right">加价倍率</TableHead><TableHead className="text-right">操作</TableHead>
           </TableRow></TableHeader>
-          <TableBody>{models.data.items.map((item) => {
-            const active = item.id === models.data.active_id
-            return <TableRow key={item.id}>
+          <TableBody>{models.data.items.map((item) => (
+            <TableRow key={item.id}>
               <TableCell><div className="font-medium">{item.name}</div><div className="text-xs text-muted">{item.model}</div></TableCell>
-              <TableCell><StatusPill tone={active ? 'ok' : 'idle'} label={active ? '当前模型' : '未使用'} /></TableCell>
               <TableCell className="text-right tabular-nums">{decimalDisplay(item.markup)} ×</TableCell>
               <TableCell><div className="flex justify-end gap-1">
                 <ModelEditor item={item} onSaved={() => setNotice('模型已保存')} />
-                {!active ? <ActivateModel item={item} onActivated={() => setNotice(`已切换到 ${item.name}`)} /> : null}
               </div></TableCell>
             </TableRow>
-          })}</TableBody>
+          ))}</TableBody>
         </Table>}
       </Card> : null}
     </>

@@ -940,10 +940,10 @@ export function useSaveAIModel() {
   })
 }
 
-export function useActivateAIModel() {
+export function useBindOfficialAIAgentModel() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => apiPut<null>(`${AI_MODELS_PATH}/active`, { id }),
+    mutationFn: (model_id: string) => apiPut<null>('/platform/ai-agent/model', { model_id }),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.aiModels }),

@@ -7,6 +7,37 @@ import { AppRoutes } from '@/app/router'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('在公众号编辑 Agent 内独立选择模型', async () => {
+  const user = userEvent.setup()
+  let model = { model_id: '41', model: '当前写作模型' }
+  const save = vi.fn((body: string) => {
+    model = { ...JSON.parse(body), model: '新写作模型' }
+    return Response.json({ code: 200, data: null })
+  })
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path.endsWith('/ai-agent/model') && init?.method === 'PUT') return save(String(init.body))
+    const data = path.endsWith('/setup/status') ? { initialized: true }
+      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
+      : path.endsWith('/prompts') ? { ...model, items: [] }
+      : path.endsWith('/ai-models') ? { items: [
+        { id: '41', name: '当前写作模型', model: 'model-a', key_configured: true },
+        { id: '42', name: '新写作模型', model: 'model-b', key_configured: true },
+      ] } : { items: [] }
+    return Response.json({ code: 200, data })
+  }))
+  window.history.pushState({}, '', '/platform/ai-agent')
+  render(<Providers><AppRoutes /></Providers>)
+  await user.click(await screen.findByRole('button', { name: '选择模型' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const select = await dialog.findByRole('combobox', { name: '模型' })
+  expect(select).toHaveValue('41')
+  await user.selectOptions(select, '42')
+  await user.click(dialog.getByRole('button', { name: '保存模型绑定' }))
+  expect(await screen.findByText('新写作模型', { exact: true })).toBeInTheDocument()
+  expect(JSON.parse(save.mock.lastCall?.[0] as string)).toEqual({ model_id: '42' })
+})
+
 it('保留版本冲突时的输入，并独立保存工作内容和恢复续写技能', async () => {
   const user = userEvent.setup()
   const initial = { version: 1, updated_at: '2026-12-08T11:00:00Z', operator_id: null }
