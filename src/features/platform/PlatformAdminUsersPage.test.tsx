@@ -112,7 +112,7 @@ describe('平台管理员', () => {
     await user.type(dialog.getByLabelText('新密码'), 'owner-new-password')
     await user.click(dialog.getByRole('button', { name: '重置' }))
 
-    expect(await screen.findByText('登录 wx-component-pro 管理端')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '管理员登录' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/login')
     expect(request).toHaveBeenCalledWith('/api/admin/v1/admin-users/9223372036854775807', expect.objectContaining({
       method: 'PATCH', body: '{"password":"owner-new-password"}',

@@ -96,6 +96,7 @@ export function AppRoutes() {
   const iconURL = site?.icon_url
   const [loadedIcon, setLoadedIcon] = useState<string>()
   const brandIcon = loadedIcon === iconURL ? loadedIcon : undefined
+  const onBrandIconError = () => setLoadedIcon(undefined)
 
   useEffect(() => {
     document.title = brandName
@@ -136,7 +137,13 @@ export function AppRoutes() {
           path="/login"
           element={
             <RequireAnonymous>
-              <LoginPage />
+              <LoginPage
+                brandName={brandName}
+                brandIcon={brandIcon}
+                onBrandIconError={onBrandIconError}
+                theme={theme}
+                onThemeChange={changeTheme}
+              />
             </RequireAnonymous>
           }
         />
@@ -145,7 +152,7 @@ export function AppRoutes() {
           <ProtectedLayout
             brandName={brandName}
             brandIcon={brandIcon}
-            onBrandIconError={() => setLoadedIcon(undefined)}
+            onBrandIconError={onBrandIconError}
             theme={theme}
             onThemeChange={changeTheme}
           />

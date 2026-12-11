@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -64,7 +64,45 @@ describe('引导', () => {
 
     renderAt('/platform/status')
 
-    expect(await screen.findByText('登录 wx-component-pro 管理端')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '管理员登录' })).toBeInTheDocument()
+    const brand = screen.getByRole('group', { name: '平台品牌' })
+    expect(within(brand).getByText('微信第三方平台')).toBeVisible()
+    expect(brand.querySelector('img')).toHaveAttribute('src', brandMark)
+    expect(screen.getByRole('button', { name: '忘记密码' })).toBeDisabled()
+    expect(screen.getByLabelText('密码')).toHaveAttribute('autocomplete', 'current-password')
+    expect(screen.queryByText(/HttpOnly/)).not.toBeInTheDocument()
+  })
+
+  it('键盘登录时就地显示空字段与限流提示', async () => {
+    const user = userEvent.setup()
+    stubApi({ '/setup/status': { initialized: true }, '/auth/me': 401, '/auth/login': 429 })
+
+    renderAt('/login')
+
+    const username = await screen.findByLabelText('用户名')
+    const password = screen.getByLabelText('密码')
+    const submit = screen.getByRole('button', { name: '登录' })
+    expect(username).toHaveFocus()
+    await user.tab()
+    expect(password).toHaveFocus()
+    await user.tab()
+    expect(submit).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('请填写用户名')).toBeVisible()
+    expect(screen.getByText('请填写密码')).toBeVisible()
+    expect(username).toHaveAttribute('aria-invalid', 'true')
+    expect(password).toHaveAttribute('aria-invalid', 'true')
+
+    await waitFor(() => expect(username).toHaveFocus())
+    await user.keyboard('ops')
+    await user.tab()
+    await user.keyboard('demo-password')
+    await user.tab()
+    expect(submit).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('尝试次数过多，请稍后再试。')
+    expect(submit).toBeEnabled()
   })
 
   // 403 与 401 分流：未初始化时库里没有管理员账号，跳登录页是死路。
@@ -142,7 +180,7 @@ describe('引导', () => {
     expect(await screen.findByText(/所有者账号已就绪/)).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: '去登录' }))
 
-    expect(await screen.findByText('登录 wx-component-pro 管理端')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '管理员登录' })).toBeInTheDocument()
     expect(screen.queryByText('初始化 wx-component-pro')).not.toBeInTheDocument()
   })
 
@@ -433,7 +471,7 @@ describe('平台设置入口', () => {
     expect(within(preview).queryByText(/wx-component-pro/)).not.toBeInTheDocument()
   })
 
-  it('登录页使用公开站配置的 PNG favicon', async () => {
+  it('登录页和 favicon 使用已配置的品牌图标，渲染失败后共同回退', async () => {
     stubImage('load')
     const icon = document.createElement('link')
     icon.rel = 'icon'
@@ -442,17 +480,43 @@ describe('平台设置入口', () => {
     stubApi({
       '/setup/status': { initialized: true },
       '/auth/me': 401,
-      '/api/public/v1/site': { icon_url: 'https://gfs.example.com/brand.png' },
+      '/api/public/v1/site': { platform_name: '栖岸测试平台', icon_url: 'https://gfs.example.com/brand.png' },
     })
 
     try {
       renderAt('/login')
-      expect(await screen.findByText('登录 wx-component-pro 管理端')).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: '管理员登录' })).toBeInTheDocument()
       await waitFor(() => expect(icon).toHaveAttribute('href', 'https://gfs.example.com/brand.png'))
       expect(icon).toHaveAttribute('type', 'image/png')
+      const brand = screen.getByRole('group', { name: '平台品牌' })
+      expect(await within(brand).findByText('栖岸测试平台')).toBeVisible()
+      const brandImage = brand.querySelector('img')!
+      await waitFor(() => expect(brandImage).toHaveAttribute('src', 'https://gfs.example.com/brand.png'))
+      fireEvent.error(brandImage)
+      await waitFor(() => {
+        expect(brandImage).toHaveAttribute('src', brandMark)
+        expect(icon).toHaveAttribute('href', brandMark)
+      })
     } finally {
       icon.remove()
     }
+  })
+
+  it('品牌图标预加载失败时，登录页使用内置图标', async () => {
+    const brokenIcon = 'https://gfs.example.com/unavailable.png'
+    const requested = stubImage('error')
+    stubApi({
+      '/setup/status': { initialized: true },
+      '/auth/me': 401,
+      '/api/public/v1/site': { platform_name: '栖岸测试平台', icon_url: brokenIcon },
+    })
+
+    renderAt('/login')
+
+    const brand = await screen.findByRole('group', { name: '平台品牌' })
+    await waitFor(() => expect(requested).toHaveBeenCalledWith(brokenIcon))
+    expect(brand.querySelector('img')).toHaveAttribute('src', brandMark)
+    expect(within(brand).getByText('栖岸测试平台')).toBeVisible()
   })
 
   it('已配置的图标加载失败时，侧栏和 favicon 使用内置 SVG', async () => {
