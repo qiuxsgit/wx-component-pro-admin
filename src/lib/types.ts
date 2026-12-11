@@ -719,6 +719,97 @@ export interface AICreditSettings {
   point_value: string
 }
 
+export type AIUsageGroup = 'agent' | 'workspace' | 'user'
+export type AIUsageSource = 'official' | 'estimated' | 'unknown' | 'reconciled'
+
+export interface AIUsageRange {
+  start: string
+  end: string
+}
+
+export interface AIUsageFilter extends AIUsageRange {
+  workspace_id?: string
+  user_id?: string
+  agent_id?: string
+  model?: string
+  source?: AIUsageSource
+}
+
+export interface AIUsageOption {
+  id: string
+  name: string
+}
+
+export interface AIUsageOptions {
+  workspaces: AIUsageOption[]
+  users: AIUsageOption[]
+  agents: AIUsageOption[]
+  models: AIUsageOption[]
+}
+
+export interface AIUsageTokens {
+  input_tokens: string | null
+  output_tokens: string | null
+  cache_hit_tokens: string | null
+  output_images: string | null
+}
+
+interface AIUsageIdentity {
+  workspace_id: string
+  workspace_name: string
+  user_id: string
+  user_name: string
+  agent_id: string
+  agent_name: string
+}
+
+export interface AIUsageRecord extends AIUsageTokens, AIUsageIdentity {
+  id: string
+  provider_id: string
+  provider_name: string
+  model: string
+  operation: string
+  round_no: number
+  run_key: string
+  started_at: string
+  finished_at: string | null
+  request_id: string
+  source: AIUsageSource
+  cost: string | null
+  cache_miss_tokens: string | null
+  reasoning_tokens: string | null
+  input_images: string | null
+  markup: string | null
+  quote: (AICreditStage['quote'] & { effective_at?: string }) | null
+  state: 'running' | 'pending' | 'settled' | 'released' | 'disabled' | 'interrupted'
+  credit_id: string | null
+  charged_points: string | null
+}
+
+export interface AIUsagePage {
+  items: AIUsageRecord[]
+  total: number
+}
+
+export interface AIUsageMetrics extends AIUsageTokens {
+  calls: number
+  unknown_count: number
+  input_count: number
+  output_count: number
+  cache_hit_count: number
+  cost: string | null
+  estimated_cost: string
+}
+
+export type AIUsageDay = AIUsageMetrics & { date: string }
+export type AIUsageGroupRow = AIUsageMetrics & Partial<AIUsageIdentity>
+
+export interface AIUsageAnalysis {
+  summary: AIUsageMetrics & { charged_points: string }
+  days: AIUsageDay[]
+  groups: AIUsageGroupRow[]
+}
+
 export interface AICreditUsage {
   input_hit: number
   input_miss: number

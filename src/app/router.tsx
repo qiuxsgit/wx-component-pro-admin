@@ -32,6 +32,10 @@ import { SessionBridge } from './SessionBridge'
 
 const AICreditSettingsPage = lazy(() => import('@/features/platform/AICreditSettingsPage')
   .then(({ AICreditSettingsPage }) => ({ default: AICreditSettingsPage })))
+const AIUsageRecordsPage = lazy(() => import('@/features/platform/AIUsageRecordsPage')
+  .then(({ AIUsageRecordsPage }) => ({ default: AIUsageRecordsPage })))
+const AICostAnalysisPage = lazy(() => import('@/features/platform/AICostAnalysisPage')
+  .then(({ AICostAnalysisPage }) => ({ default: AICostAnalysisPage })))
 const AIModelPricesPage = lazy(() => import('@/features/platform/AIModelPricesPage')
   .then(({ AIModelPricesPage }) => ({ default: AIModelPricesPage })))
 const AIProvidersPage = lazy(() => import('@/features/platform/AIProvidersPage')
@@ -164,6 +168,8 @@ export function AppRoutes() {
           <Route path="platform/ai-assets/skill" element={<AIAgentAssetPage key="skill" kind="skill" />} />
           <Route path="platform/ai-model-prices" element={<AIModelPricesPage />} />
           <Route path="platform/ai-credit-settings" element={<AICreditSettingsPage />} />
+          <Route path="platform/ai-usage" element={<AIUsageRecordsPage />} />
+          <Route path="platform/ai-cost-analysis" element={<AICostAnalysisPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
           <Route path="platform/admin-users" element={<AdminUsersRoute />} />
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />

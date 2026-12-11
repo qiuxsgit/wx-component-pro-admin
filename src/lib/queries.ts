@@ -17,6 +17,13 @@ import type {
   AIModelBillingInput,
   AIPriceInput,
   AIPriceVersion,
+  AIUsageAnalysis,
+  AIUsageFilter,
+  AIUsageGroup,
+  AIUsageOptions,
+  AIUsagePage,
+  AIUsageRange,
+  AIUsageRecord,
   AuthIdentity,
   AuthorizerDetail,
   AuthorizerEndpoint,
@@ -89,6 +96,7 @@ export const qk = {
   aiProviderModels: (id: string) => ['platform', 'ai-providers', id, 'models'] as const,
   aiPrices: ['platform', 'ai-model-prices'] as const,
   aiCreditSettings: ['platform', 'ai-credit-settings'] as const,
+  aiUsage: ['platform', 'ai-usage'] as const,
   aiCredits: (id: string) => ['platform', 'tenants', id, 'ai-credits'] as const,
   customerAccounts: ['customers', 'accounts'] as const,
   platformTenants: ['customers', 'tenants'] as const,
@@ -1020,8 +1028,40 @@ export function useAICreditSettings() {
 export function useSaveAICreditSettings() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (point_value: string) => apiPut<null>(AI_CREDIT_SETTINGS, { point_value }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCreditSettings }),
+    mutationFn: (settings: AICreditSettings) => apiPut<null>(AI_CREDIT_SETTINGS, settings),
+    onSuccess: (_, settings) => qc.setQueryData(qk.aiCreditSettings, settings),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.aiCreditSettings }),
+  })
+}
+
+const AI_USAGE_PATH = '/platform/ai-usage'
+
+export function useAIUsageOptions(range: AIUsageRange) {
+  return useQuery({
+    queryKey: [...qk.aiUsage, 'options', range],
+    queryFn: ({ signal }) => apiGet<AIUsageOptions>(AI_USAGE_PATH + '/options' + toQuery({ ...range }), { signal }),
+  })
+}
+
+export function useAIUsageRecords(filter: AIUsageFilter, limit: number, offset: number) {
+  return useQuery({
+    queryKey: [...qk.aiUsage, 'records', filter, limit, offset],
+    queryFn: ({ signal }) => apiGet<AIUsagePage>(AI_USAGE_PATH + toQuery({ ...filter, limit, offset }), { signal }),
+  })
+}
+
+export function useAIUsageRecord(id: string | null) {
+  return useQuery({
+    queryKey: [...qk.aiUsage, 'record', id],
+    queryFn: ({ signal }) => apiGet<AIUsageRecord>(`${AI_USAGE_PATH}/${encodeURIComponent(id ?? '')}`, { signal }),
+    enabled: id !== null,
+  })
+}
+
+export function useAIUsageAnalysis(filter: AIUsageFilter, group: AIUsageGroup) {
+  return useQuery({
+    queryKey: [...qk.aiUsage, 'analysis', filter, group],
+    queryFn: ({ signal }) => apiGet<AIUsageAnalysis>(AI_USAGE_PATH + '/analysis' + toQuery({ ...filter, group }), { signal }),
   })
 }
 
