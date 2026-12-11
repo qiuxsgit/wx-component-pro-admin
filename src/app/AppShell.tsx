@@ -80,8 +80,8 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
 
   return (
     <div className="flex min-h-dvh min-w-[64rem] bg-bg">
-      <aside className="flex w-[12.375rem] shrink-0 flex-col border-r border-border bg-surface">
-        <NavLink to="/" aria-label={brandName + '首页'} className="flex h-[3.25rem] items-center gap-2.5 border-b border-border px-3.5">
+      <aside className="sticky top-0 flex h-dvh w-[12.375rem] shrink-0 flex-col self-start border-r border-border bg-surface">
+        <NavLink to="/" aria-label={brandName + '首页'} className="flex h-[3.25rem] shrink-0 items-center gap-2.5 border-b border-border px-3.5">
           <img
             src={brandIcon ?? brandMark}
             alt=""
@@ -93,7 +93,7 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           <span className="min-w-0 truncate text-[13px] font-semibold text-fg" title={brandName}>{brandName}</span>
         </NavLink>
 
-        <div className="space-y-3 px-2.5 py-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2.5 py-3">
           <nav aria-label="首页">
             <RailLink to="/" icon={LayoutDashboard} label="数据看板" />
           </nav>
@@ -106,7 +106,7 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           ))}
         </div>
 
-        <div className="mt-auto flex items-center gap-1 border-t border-border px-2 py-2.5">
+        <div className="flex shrink-0 items-center gap-1 border-t border-border px-2 py-2.5">
           <span className="min-w-0 flex-1 truncate text-[12px] text-muted" title={username}>{username}</span>
           <div role="group" aria-label="外观主题" className="inline-flex shrink-0 rounded-full border border-border bg-raised p-0.5">
             {themeOptions.map(({ value, label, icon: Icon }) => (

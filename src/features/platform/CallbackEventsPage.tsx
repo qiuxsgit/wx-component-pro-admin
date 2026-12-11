@@ -32,14 +32,15 @@ import { cn } from '@/lib/utils'
 
 import { CallbackEventDialog } from './CallbackEventDialog'
 
-const PAGE_SIZE = 50
+const PAGE_SIZE = 10
 /** Select 不接受空串作为值，用一个哨兵表示「不过滤」。 */
 const ANY = '__any__'
 
-function EventRow({ e, onOpen }: { e: CallbackEvent; onOpen: (id: string) => void }) {
+function EventRow({ e, rowNumber, onOpen }: { e: CallbackEvent; rowNumber: number; onOpen: (id: string) => void }) {
   const status = processStatusView(e.process_status)
   return (
     <TableRow className={e.process_status === PROCESS_FAILED ? 'bg-bad-bg/40' : undefined}>
+      <TableCell className="text-muted tabular-nums">{rowNumber}</TableCell>
       <TableCell className="whitespace-nowrap">
         <Mono className="text-muted">{formatTime(e.received_at)}</Mono>
       </TableCell>
@@ -154,6 +155,7 @@ export function CallbackEventsPage() {
     limit: PAGE_SIZE,
     offset,
   })
+  const page = query.data
 
   return (
     <div>
@@ -253,16 +255,17 @@ export function CallbackEventsPage() {
 
       {query.isPending ? (
         <Skeleton className="h-96 w-full" />
-      ) : query.data && query.data.items.length === 0 ? (
+      ) : page && page.items.length === 0 ? (
         <EmptyState
           title="没有符合条件的流水"
           hint="换个筛选条件试试。若一条都没有，通常是微信侧还没把回调 URL 指到本服务。"
         />
-      ) : query.data ? (
+      ) : page ? (
         <Card className="overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-px">序号</TableHead>
                 <TableHead>接收时间</TableHead>
                 <TableHead>类型</TableHead>
                 <TableHead>来源</TableHead>
@@ -273,15 +276,15 @@ export function CallbackEventsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {query.data.items.map((e) => (
-                <EventRow key={e.id} e={e} onOpen={setOpenId} />
+              {page.items.map((e, index) => (
+                <EventRow key={e.id} e={e} rowNumber={page.offset + index + 1} onOpen={setOpenId} />
               ))}
             </TableBody>
           </Table>
           <Pagination
-            total={query.data.total}
-            limit={query.data.limit}
-            offset={query.data.offset}
+            total={page.total}
+            limit={page.limit}
+            offset={page.offset}
             onChange={(next) => patch({ offset: String(next) })}
           />
         </Card>
