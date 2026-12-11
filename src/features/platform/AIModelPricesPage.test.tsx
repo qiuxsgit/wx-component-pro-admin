@@ -57,3 +57,63 @@ it('展开当前时段并新增独立的模型定价版本', async () => {
     windows: [{ weekdays: 96, start_min: 540, end_min: 720, input_hit_cost: '0.12345678' }],
   })
 })
+
+it('切换图片定价模式时只展示相应的用量和价格字段', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input)
+    const data = path.endsWith('/setup/status') ? { initialized: true }
+      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
+      : path.endsWith('/ai-model-prices/billing') ? { items: [{ id: '7', model_name: '配图模型', model: 'images', provider_id: '1', provider_name: '网关', markup: '1.5', billing_limits: {} }] }
+      : { items: [] }
+    return Response.json({ code: 200, data })
+  }))
+  window.history.pushState({}, '', '/platform/ai-model-prices')
+  render(<Providers><AppRoutes /></Providers>)
+  await user.click(await screen.findByRole('button', { name: '新建版本' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByLabelText('请求服务档')).toBeInTheDocument()
+  await user.selectOptions(dialog.getByLabelText('计量方式'), 'image_count')
+  expect(dialog.getByLabelText('输出图片价')).toBeInTheDocument()
+  expect(dialog.queryByLabelText('未命中输入价')).not.toBeInTheDocument()
+  expect(dialog.queryByLabelText('请求服务档')).not.toBeInTheDocument()
+  await user.selectOptions(dialog.getByLabelText('计量方式'), 'image_token')
+  expect(dialog.getByLabelText('图片输出 Token 价')).toBeInTheDocument()
+  expect(dialog.getByLabelText('图片输出 Token 上限')).toBeInTheDocument()
+  expect(dialog.queryByLabelText('输出图片价')).not.toBeInTheDocument()
+})
+
+it('将旧版定价转换为通用计费档时保留峰谷价格', async () => {
+  const user = userEvent.setup()
+  const model = { id: '7', model_name: '写作模型', model: 'editor', provider_id: '1', provider_name: '网关', markup: '1.5', billing_limits: {} }
+  const offPeak = { input_miss_cost: '1', input_hit_cost: '0.1', output_cost: '2' }
+  const peak = { input_miss_cost: '4', input_hit_cost: '0.4', output_cost: '8' }
+  const version = {
+    ...offPeak, id: '3', effective_at: '2026-12-01T00:00:00Z', model_id: model.id, enabled: true, remark: '',
+    is_current: true, active_window: null, windows: [{ ...peak, weekdays: 31, start_min: 540, end_min: 720, remark: '上午忙时' }],
+  }
+  const save = vi.fn((body: string) => Response.json({ code: 200, data: { ...version, ...JSON.parse(body) } }))
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path.endsWith('/ai-model-prices/3') && init?.method === 'PUT') return save(String(init.body))
+    const data = path.endsWith('/setup/status') ? { initialized: true }
+      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
+      : path.endsWith('/ai-model-prices/billing') ? { items: [model] }
+      : { items: [version] }
+    return Response.json({ code: 200, data })
+  }))
+
+  window.history.pushState({}, '', '/platform/ai-model-prices')
+  render(<Providers><AppRoutes /></Providers>)
+  await user.click(await screen.findByRole('button', { name: /^编辑$/ }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.click(dialog.getByRole('button', { name: '添加计费档' }))
+  await user.click(dialog.getByRole('button', { name: '保存版本' }))
+  expect(await screen.findByText('定价版本已保存')).toBeInTheDocument()
+  const saved = JSON.parse(save.mock.lastCall?.[0] as string)
+  expect(saved).toMatchObject({
+    windows: [],
+    tiers: [offPeak, { ...peak, weekdays: 31, start_min: 540, end_min: 720 }],
+  })
+  expect(saved.tiers.every((tier: { service_tier?: string }) => !tier.service_tier)).toBe(true)
+})

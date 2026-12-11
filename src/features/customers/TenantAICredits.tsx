@@ -12,7 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatTime } from '@/lib/format'
 import { useAdjustAICredits, useAICredits, useReconcileAICredits } from '@/lib/queries'
-import type { AICreditEntry, AICreditUsage } from '@/lib/types'
+import type { AICreditEntry, AICreditImageUsage, AICreditStage, AICreditStageUsage } from '@/lib/types'
+import { fieldsForMeter, services } from '../platform/aiModelPricing'
 
 const states = {
   settled: { label: '已结算', tone: 'ok' },
@@ -21,12 +22,28 @@ const states = {
   running: { label: '处理中', tone: 'idle' },
 } as const
 
-const operations: Record<string, string> = { write: '写文案', continue: '续写', format: '排版', review: '审稿', draft: '生成初稿' }
+const operations: Record<string, string> = {
+  write: '写文案', continue: '续写', format: '排版', review: '审稿', draft: '生成初稿', compose: 'AI 成稿',
+  generate_cover: '生成封面', generate_image: '生成配图',
+}
 const usageFields = [
   { key: 'input_hit', label: '命中输入' },
   { key: 'input_miss', label: '未命中输入' },
   { key: 'output', label: '输出' },
 ] as const
+
+const imageCountFields = [{ key: 'input_images', label: '输入图片' }, { key: 'output_images', label: '输出图片' }] as const
+const imageTokenFields = [
+  { key: 'text_input', label: '文字输入 Token' }, { key: 'image_input', label: '图片输入 Token' },
+  { key: 'cached_text_input', label: '缓存文字输入 Token' }, { key: 'cached_image_input', label: '缓存图片输入 Token' },
+  { key: 'text_output', label: '文字输出 Token' }, { key: 'image_output', label: '图片输出 Token' },
+] as const
+
+function stageUsageFields(stage: AICreditStage) {
+  if (stage.quote.meter === 'image_count') return imageCountFields
+  if (stage.quote.meter === 'image_token') return imageTokenFields
+  return usageFields
+}
 
 function Adjustment({ tenantId, available, reduce, onDone }: {
   tenantId: string
@@ -92,16 +109,21 @@ function EntryDetails({ tenantId, entry }: { tenantId: string; entry: AICreditEn
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const usage = entry.stages.flatMap((stage, index) => {
+    const usage = entry.stages.flatMap((stage, index): AICreditStageUsage[] => {
       if (!stage.needs_review) return []
-      const values: AICreditUsage = {
-        input_hit: Number(form.get(index + '-input_hit')),
-        input_miss: Number(form.get(index + '-input_miss')),
-        output: Number(form.get(index + '-output')),
+      const read = (key: string) => Number(form.get(index + '-' + key))
+      const service_tier = String(form.get(index + '-service-tier') || '')
+      if (stage.quote.meter === 'image_count' || stage.quote.meter === 'image_token') {
+        const image_usage: AICreditImageUsage = {
+          input_images: read('input_images'), output_images: stage.quote.meter === 'image_count' ? read('output_images') : 1,
+          text_input: read('text_input'), image_input: read('image_input'), cached_text_input: read('cached_text_input'),
+          cached_image_input: read('cached_image_input'), text_output: read('text_output'), image_output: read('image_output'),
+        }
+        return [{ index, image_usage, service_tier }]
       }
-      return [{ index, usage: values }]
+      return [{ index, service_tier, usage: { input_hit: read('input_hit'), input_miss: read('input_miss'), output: read('output') } }]
     })
-    if (reason.trim() && usage.every((stage) => Object.values(stage.usage).every((value) => Number.isSafeInteger(value) && value >= 0))) {
+    if (reason.trim() && usage.every((stage) => Object.values(stage.usage ?? stage.image_usage ?? {}).every((value) => Number.isSafeInteger(value) && value >= 0))) {
       save.mutate({ entry: entry.id, reason: reason.trim(), usage }, { onSuccess: () => setOpen(false) })
     }
   }
@@ -124,19 +146,27 @@ function EntryDetails({ tenantId, entry }: { tenantId: string; entry: AICreditEn
             {entry.stages.map((stage, index) => (
               <fieldset className="rounded-md border border-border px-3 py-2" key={index}>
                 <legend className="px-1 text-sm font-medium">{operations[stage.operation] ?? stage.operation}</legend>
-                <p className="text-xs text-muted">{stage.quote.window?.remark || (stage.quote.window ? '时段档' : '默认档')} · 价格版本 {stage.quote.version_id}</p>
-                <p className="text-xs text-muted">每百万 Token 未命中 ¥{stage.quote.input_miss_cost}，命中 ¥{stage.quote.input_hit_cost}，输出 ¥{stage.quote.output_cost}</p>
+                <p className="text-xs text-muted">{stage.model_name ?? entry.model_name} · {stage.markup ?? entry.markup} × · 价格版本 {stage.quote.version_id}</p>
+                <p className="text-xs text-muted">{stage.quote.tier ? '已匹配在线计费档' : stage.quote.window?.remark || (stage.quote.window ? '时段档' : '默认档')}
+                  {stage.service_tier && ` · ${services.find(service => service.value === stage.service_tier)?.label ?? stage.service_tier}`}</p>
+                <p className="text-xs text-muted">{fieldsForMeter(stage.quote.meter).map(({ key, label }) => stage.quote[key] ? `${label} ¥${stage.quote[key]}` : '').filter(Boolean).join(' · ')}</p>
                 {stage.usage?.cache_unknown && <p className="text-xs text-muted">上游仅返回输入总量，输入按较高单价计。</p>}
                 {stage.request_id && <p className="break-all text-xs text-muted">上游请求编号 {stage.request_id}</p>}
                 {stage.client_request_id && <p className="break-all text-xs text-muted">发起请求编号 {stage.client_request_id}</p>}
-                {stage.usage === null ? <p className="mt-2 text-sm text-muted">未收到最终用量，本步骤免扣点。</p> : (
+                {pending && stage.needs_review && stage.price_snapshot?.tiers?.some(tier => tier.service_tier) && <div className="mt-2 space-y-1">
+                  <Label htmlFor={id + index + 'service'}>核对服务档</Label>
+                  <select id={id + index + 'service'} name={index + '-service-tier'} defaultValue={stage.service_tier ?? ''} className="h-9 w-full rounded-md border border-border-strong bg-bg px-2 text-sm">
+                    {services.map(service => <option value={service.value} key={service.value}>{service.label}</option>)}
+                  </select>
+                </div>}
+                {stage.usage === null && !stage.image_usage ? <p className="mt-2 text-sm text-muted">未收到最终用量，本步骤免扣点。</p> : (
                   <div className="mt-2 grid grid-cols-3 gap-2">
-                    {usageFields.map(({ key, label }) => pending && stage.needs_review ? (
+                    {stageUsageFields(stage).map(({ key, label }) => pending && stage.needs_review ? (
                       <div key={key} className="space-y-1"><Label htmlFor={id + index + key}>{label}</Label>
                         <Input id={id + index + key} name={index + '-' + key} type="number" min={0} step={1}
-                          defaultValue={stage.usage?.[key]} required />
+                          defaultValue={usageValue(stage, key)} required />
                       </div>
-                    ) : <span className="text-sm" key={key}>{label} {stage.usage?.[key]}</span>)}
+                    ) : <span className="text-sm" key={key}>{label} {usageValue(stage, key)}</span>)}
                   </div>
                 )}
               </fieldset>
@@ -154,6 +184,11 @@ function EntryDetails({ tenantId, entry }: { tenantId: string; entry: AICreditEn
       </DialogContent>
     </Dialog>
   )
+}
+
+function usageValue(stage: AICreditStage, key: string) {
+  const values = stage.image_usage ?? stage.usage
+  return values ? (values as unknown as Record<string, number>)[key] ?? 0 : 0
 }
 
 export function TenantAICredits({ tenantId }: { tenantId: string }) {

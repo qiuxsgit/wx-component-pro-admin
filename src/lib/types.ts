@@ -643,6 +643,7 @@ export interface AIModelBillingLimits {
 export interface AIModelBillingInput extends AIModelChoice {
   markup: string
   billing_limits: AIModelBillingLimits
+  image?: boolean
 }
 
 export interface AIModel extends AIModelBillingInput {
@@ -654,6 +655,37 @@ export interface AIPriceRates {
   input_miss_cost: string
   input_hit_cost: string
   output_cost: string
+  first_image_cost?: string
+  input_image_cost?: string
+  output_image_cost?: string
+  text_input_cost?: string
+  image_input_cost?: string
+  cached_text_input_cost?: string
+  cached_image_input_cost?: string
+  text_output_cost?: string
+  image_output_cost?: string
+}
+
+export type AIPriceMeter = 'text_token' | 'image_count' | 'image_token'
+export type AIPriceTiming = 'start' | 'finish'
+export interface AIPriceRange { min?: number; max?: number }
+export interface AIPriceTier extends AIPriceRates {
+  service_tier?: string
+  date?: string
+  weekdays?: number
+  start_min?: number
+  end_min?: number
+  input?: AIPriceRange
+  output?: AIPriceRange
+  pixels?: AIPriceRange
+}
+
+export interface AIImageLimit {
+  width: number
+  height: number
+  quality: string
+  input_tokens: number
+  output_tokens: number
 }
 
 export interface AIPriceWindow extends AIPriceRates {
@@ -669,6 +701,11 @@ export interface AIPriceInput extends AIPriceRates {
   windows: AIPriceWindow[]
   enabled: boolean
   remark: string
+  meter?: AIPriceMeter
+  rated_at?: AIPriceTiming
+  service_tier?: string
+  tiers?: AIPriceTier[]
+  image_limits?: AIImageLimit[]
 }
 
 export interface AIPriceVersion extends AIPriceInput {
@@ -692,11 +729,35 @@ export interface AICreditUsage {
 export interface AICreditStage {
   operation: string
   started_at: string
-  quote: AIPriceRates & { version_id: string; window?: AIPriceWindow }
+  quote: AIPriceRates & { version_id: string; window?: AIPriceWindow; meter?: AIPriceMeter; tier?: AIPriceTier }
+  price_snapshot?: AIPriceInput & { id: string }
+  model_id?: string
+  model_name?: string
+  markup?: string
+  service_tier?: string
   client_request_id?: string
   request_id?: string
   usage: AICreditUsage | null
+  image_usage?: AICreditImageUsage
   needs_review?: boolean
+}
+
+export interface AICreditImageUsage {
+  input_images: number
+  output_images: number
+  text_input: number
+  image_input: number
+  cached_text_input: number
+  cached_image_input: number
+  text_output: number
+  image_output: number
+}
+
+export interface AICreditStageUsage {
+  index: number
+  usage?: AICreditUsage
+  image_usage?: AICreditImageUsage
+  service_tier?: string
 }
 
 export interface AICreditEntry {

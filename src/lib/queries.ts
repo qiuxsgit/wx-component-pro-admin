@@ -12,7 +12,7 @@ import type {
   AIProviderModel,
   AICreditPage,
   AICreditSettings,
-  AICreditUsage,
+  AICreditStageUsage,
   AIModel,
   AIModelBillingInput,
   AIPriceInput,
@@ -82,6 +82,7 @@ export const qk = {
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
   aiBilling: ['platform', 'ai-model-prices', 'billing'] as const,
+  aiImageModel: ['platform', 'ai-model-prices', 'image-model'] as const,
   aiAgents: ['platform', 'ai-agents'] as const,
   aiAssets: ['platform', 'ai-assets'] as const,
   aiProviders: ['platform', 'ai-providers'] as const,
@@ -957,6 +958,21 @@ export function useAIModelBilling() {
   })
 }
 
+export function useAIImageModel() {
+  return useQuery({
+    queryKey: qk.aiImageModel,
+    queryFn: ({ signal }) => apiGet<{ model_id: string | null }>(`${AI_PRICES_PATH}/image-model`, { signal }),
+  })
+}
+
+export function useSaveAIImageModel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (model_id: string | null) => apiPut<{ model_id: string | null }>(`${AI_PRICES_PATH}/image-model`, { model_id }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiImageModel }),
+  })
+}
+
 export function useSaveAIModelBilling() {
   const qc = useQueryClient()
   return useMutation({
@@ -1028,7 +1044,7 @@ export function useAdjustAICredits(id: string) {
 export function useReconcileAICredits(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ entry, usage, reason }: { entry: string; usage: { index: number; usage: AICreditUsage }[]; reason: string }) =>
+    mutationFn: ({ entry, usage, reason }: { entry: string; usage: AICreditStageUsage[]; reason: string }) =>
       apiPost<null>(aiCreditsPath(id) + '/' + encodeURIComponent(entry) + '/reconcile', { usage, reason }),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCredits(id) }),
   })

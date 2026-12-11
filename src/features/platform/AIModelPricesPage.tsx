@@ -7,14 +7,16 @@ import { PageHeader } from '@/components/PageHeader'
 import { StatusPill } from '@/components/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useAIModelBilling, useAIModelPrices, useDeleteAIModelPrice } from '@/lib/queries'
-import type { AIModel, AIPriceRates, AIPriceVersion } from '@/lib/types'
+import { useAIImageModel, useAIModelBilling, useAIModelPrices, useDeleteAIModelPrice, useSaveAIImageModel } from '@/lib/queries'
+import type { AIModel, AIPriceRange, AIPriceRates, AIPriceVersion } from '@/lib/types'
 import { AIModelPriceEditor } from './AIModelPriceForm'
 import { AIModelBillingEditor } from './AIModelBillingEditor'
-import { beijingDate, clockTime, modelIdentifier, priceFields, weekdays } from './aiModelPricing'
+import { beijingDate, clockTime, fieldsForMeter, meters, modelIdentifier, priceFields, services, weekdays } from './aiModelPricing'
+import { aiSelectClass } from './AIModelPicker'
 
 function weekdayText(mask: number) {
   if (mask === 127) return '每天'
@@ -36,6 +38,9 @@ function RateHeaders() {
 }
 
 function PriceWindows({ version }: { version: AIPriceVersion }) {
+  if (version.meter === 'image_count' || version.meter === 'image_token' || version.tiers?.length) {
+    return <OnlinePriceDetails version={version} />
+  }
   const defaultApplies = version.is_current && version.enabled && version.active_window === null
   if (version.windows.length === 0) {
     return <div className="flex items-center gap-2 text-sm text-muted">
@@ -60,6 +65,57 @@ function PriceWindows({ version }: { version: AIPriceVersion }) {
       {defaultApplies && <p className="mt-2 text-sm text-muted">此刻使用默认档</p>}
     </>
   )
+}
+
+function rangeText(label: string, range?: AIPriceRange) {
+  return range && (range.min || range.max) ? `${label} ${range.min ?? 0}–${range.max ?? '不限'} ` : ''
+}
+
+function OnlinePriceDetails({ version }: { version: AIPriceVersion }) {
+  const fields = fieldsForMeter(version.meter)
+  return <div className="space-y-3">
+    <p className="text-sm text-muted">计价时点 {version.rated_at === 'finish' ? '请求完成' : '请求发起'}</p>
+    {version.tiers?.length ? <div className="grid gap-2">{version.tiers.map((tier, index) => <div key={index} className="rounded-md border border-border px-3 py-2 text-sm">
+      <div className="font-medium">{services.find(service => service.value === (tier.service_tier ?? ''))?.label} · {tier.date || (tier.weekdays ? weekdayText(tier.weekdays) : '每日')}
+        {tier.start_min !== undefined || tier.end_min !== undefined ? ` ${clockTime(tier.start_min ?? 0)}–${clockTime(tier.end_min ?? 0)}` : ''}
+      </div>
+      <div className="text-xs text-muted">{rangeText('输入', tier.input)}{rangeText('输出', tier.output)}{rangeText('像素', tier.pixels)}</div>
+      <div className="text-xs text-muted">{fields.map(({ key, label }) => tier[key] ? `${label} ¥${tier[key]}` : '').filter(Boolean).join(' · ')}</div>
+    </div>)}</div> : <p className="text-sm text-muted">{fields.map(({ key, label }) => version[key] ? `${label} ¥${version[key]}` : '').filter(Boolean).join(' · ')}</p>}
+    {version.image_limits?.map((limit, index) => <p key={index} className="text-xs text-muted">{limit.width}×{limit.height} · {limit.quality} · 输入上限 {limit.input_tokens} · 输出上限 {limit.output_tokens}</p>)}
+  </div>
+}
+
+function ImageModelEditor({ models, versions, onSaved }: { models: AIModel[]; versions: AIPriceVersion[]; onSaved: () => void }) {
+  const current = useAIImageModel()
+  const save = useSaveAIImageModel()
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState('')
+  const configured = current.data?.model_id
+  const choices = models.filter(model => model.id === configured || versions.some(version => version.model_id === model.id &&
+    version.enabled && version.is_current && (version.meter === 'image_count' || version.meter === 'image_token')))
+  return <Dialog open={open} onOpenChange={(next) => {
+    setOpen(next)
+    if (next) { setSelected(configured ?? ''); save.reset() }
+  }}>
+    <DialogTrigger asChild><Button variant="outline" size="sm" disabled={current.isPending}>当前生图模型</Button></DialogTrigger>
+    <DialogContent className="w-[32rem]" closeDisabled={save.isPending}>
+      <DialogHeader><DialogTitle>当前生图模型</DialogTitle><DialogDescription>封面和正文插图共用一个生效的图片计费模型。</DialogDescription></DialogHeader>
+      <DialogBody>
+        {current.isError && <ErrorBanner title="读取当前生图模型失败" error={current.error} onRetry={() => void current.refetch()} />}
+        {save.isError && <ErrorBanner title="保存生图模型失败" error={save.error} />}
+        <Label htmlFor="current-image-model">供应商与模型</Label>
+        <select id="current-image-model" className={aiSelectClass} value={selected} onChange={(event) => setSelected(event.target.value)}>
+          <option value="">停用生图</option>
+          {choices.map(model => <option key={model.id} value={model.id}>{modelIdentifier(model)}</option>)}
+        </select>
+        {choices.length === 0 && <p className="mt-2 text-sm text-muted">配置并启用图片定价后，这里会显示可用模型。</p>}
+      </DialogBody>
+      <DialogFooter><DialogClose asChild><Button variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
+        <Button disabled={current.isError || save.isPending} onClick={() => save.mutate(selected || null, { onSuccess: () => { setOpen(false); onSaved() } })}>保存生图模型</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 }
 
 function DeletePrice({ version, modelName, onDeleted }: { version: AIPriceVersion; modelName: string; onDeleted: () => void }) {
@@ -106,8 +162,11 @@ function PriceRow({ version, models, onNotice }: {
         </TableCell>
         <TableCell><div className="font-medium">{name}</div>{model && <div className="text-xs text-muted">{modelIdentifier(model)}</div>}</TableCell>
         <TableCell className="whitespace-nowrap tabular-nums">{time}</TableCell>
-        <RateCells rates={version} />
-        <TableCell className="whitespace-nowrap">{version.windows.length ? `${version.windows.length} 个时段` : '全天同价'}</TableCell>
+        {version.meter === 'image_count' || version.meter === 'image_token' || version.tiers?.length ? <TableCell colSpan={3} className="text-right text-muted">
+          {fieldsForMeter(version.meter).map(({ key, label }) => version[key] ? `${label} ¥${version[key]}` : '').filter(Boolean).join(' · ') || '展开查看'}
+        </TableCell> : <RateCells rates={version} />}
+        <TableCell className="whitespace-nowrap">{meters.find(item => item.value === (version.meter ?? 'text_token'))?.label}
+          {version.tiers?.length ? ` · ${version.tiers.length} 档` : version.windows.length ? ` · ${version.windows.length} 个时段` : ''}</TableCell>
         <TableCell className="whitespace-nowrap"><StatusPill
           tone={version.is_current ? (version.enabled ? 'ok' : 'warn') : 'idle'}
           label={version.is_current ? (version.enabled ? '当前生效' : '定价未启用') : (version.enabled ? '启用' : '停用')} /></TableCell>
@@ -132,8 +191,9 @@ export function AIModelPricesPage() {
   const failed = models.isError ? models : pricing.isError ? pricing : null
   return (
     <>
-      <PageHeader title="AI 模型定价" description="每行是一个模型的定价版本，单价为元 / 百万 Token。展开可查看时段档。"
+      <PageHeader title="AI 模型定价" description="每行是一个供应商模型的定价版本。展开可查看时段、用量档及图片规格。"
         actions={<><AIModelBillingEditor onSaved={() => setNotice('用量配置已保存')} />
+          <ImageModelEditor models={items} versions={pricing.data?.items ?? []} onSaved={() => setNotice('生图模型已保存')} />
           <AIModelPriceEditor models={items} onSaved={() => setNotice('定价版本已保存')} /></>} />
       {notice && <p role="status" className="mb-4 rounded-md border border-ok-bd bg-ok-bg px-3 py-2 text-sm text-ok">{notice}</p>}
       {failed && <ErrorBanner title="加载模型定价失败" error={failed.error} onRetry={() => void failed.refetch()} />}
@@ -157,7 +217,7 @@ export function AIModelPricesPage() {
             <TableHead className="w-10"><span className="sr-only">时段明细</span></TableHead>
             <TableHead>模型</TableHead><TableHead className="whitespace-nowrap">生效时间（北京时间）</TableHead>
             <RateHeaders />
-            <TableHead>时段</TableHead><TableHead>启用</TableHead><TableHead>备注</TableHead><TableHead className="text-right">操作</TableHead>
+            <TableHead>计量方式</TableHead><TableHead>启用</TableHead><TableHead>备注</TableHead><TableHead className="text-right">操作</TableHead>
           </TableRow></TableHeader>
           <TableBody>{pricing.data.items.map((version) => (
             <PriceRow key={version.id} version={version} models={items} onNotice={setNotice} />
