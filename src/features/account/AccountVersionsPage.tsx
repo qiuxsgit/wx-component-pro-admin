@@ -1,4 +1,4 @@
-import { RefreshCcwDot, Rocket, Send, Undo2, Upload, X } from 'lucide-react'
+import { RefreshCcwDot, Rocket, Undo2, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 
@@ -174,8 +174,7 @@ export function AccountVersionsPage() {
                 appid={appid}
                 trialVersion={trial?.user_version ?? null}
                 trigger={
-                  <Button size="sm" disabled={!can.canCommit}>
-                    <Upload />
+                  <Button size="sm" className="px-2" disabled={!can.canCommit}>
                     提交代码
                   </Button>
                 }
@@ -183,11 +182,11 @@ export function AccountVersionsPage() {
               <Button
                 size="sm"
                 variant="outline"
+                className="px-2"
                 onClick={() => setAuditTrial(trial)}
                 disabled={!can.canSubmitAudit}
                 title={auditing ? '已有进行中的审核' : undefined}
               >
-                <Send />
                 提交审核
               </Button>
             </>
