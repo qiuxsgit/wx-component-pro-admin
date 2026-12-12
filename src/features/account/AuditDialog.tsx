@@ -66,7 +66,7 @@ function AuditForm({
       feedback_info: feedback,
       item_list: itemList.trim() ? JSON.parse(itemList) as unknown[] : undefined,
       auto_release: autoRelease,
-      version_id: autoRelease ? trial.id : undefined,
+      version_id: trial.id,
     }, { onSuccess: onDone })
   }
 

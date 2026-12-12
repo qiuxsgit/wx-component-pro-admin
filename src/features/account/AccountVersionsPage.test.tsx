@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { MPSlots, MPVersion } from '@/lib/types'
+import type { MPSlots, MPSyncResult, MPVersion } from '@/lib/types'
 
 import { AccountAuditsPage } from './AccountAuditsPage'
 import { AccountVersionsPage } from './AccountVersionsPage'
 
 const APPID = 'wxmini0001'
+const VERSION_CHANGED = '版本或审核状态已变化，请刷新后重试'
 
 function version(over: Partial<MPVersion> = {}): MPVersion {
   return {
@@ -37,8 +38,8 @@ function version(over: Partial<MPVersion> = {}): MPVersion {
 }
 
 function stubApi(slots: Partial<MPSlots>, items: MPVersion[] = []) {
-  const json = (data: unknown, code = 200, message = '') =>
-    new Response(JSON.stringify({ code, message, data }), {
+  const json = (data: unknown, code = 200, message = '', subCode?: number) =>
+    new Response(JSON.stringify({ code, subCode, message, data }), {
       headers: { 'Content-Type': 'application/json' },
     })
 
@@ -72,7 +73,9 @@ function stubApi(slots: Partial<MPSlots>, items: MPVersion[] = []) {
   vi.stubGlobal('fetch', requests)
   return {
     calls: (path: string) => requests.mock.calls.filter(([url]) => String(url).includes(path)),
-    failNext: (code: number, message: string) => requests.mockResolvedValueOnce(json(null, code, message)),
+    failNext: (code: number, message: string, subCode?: number) =>
+      requests.mockResolvedValueOnce(json(null, code, message, subCode)),
+    completeSync: (data: MPSyncResult) => requests.mockResolvedValueOnce(json(data)),
   }
 }
 
@@ -247,23 +250,27 @@ describe('自动发布', () => {
     })
   })
 
-  it('体验版被替换导致提审冲突时，保留本次提审目标和失败原因', async () => {
+  it.each([false, true])('自动发布为 %s 时提审固定使用弹窗打开时的体验版', async (autoRelease) => {
     const user = userEvent.setup()
-    const slots = { trial: version({ user_desc: '原版说明' }) }
+    const originalID = '9007199254740993'
+    const slots = { trial: version({ id: originalID, user_desc: '原版说明' }) }
     const api = stubApi(slots)
     renderPage()
 
     const trigger = await screen.findByRole('button', { name: '提交审核' })
     await user.click(trigger)
     const dialog = within(screen.getByRole('dialog'))
-    await user.click(dialog.getByRole('checkbox', { name: '审核通过后自动发布' }))
+    if (autoRelease) await user.click(dialog.getByRole('checkbox', { name: '审核通过后自动发布' }))
     slots.trial = version({ id: '2', user_version: '2.0.0', user_desc: '新版说明' })
-    api.failNext(409, '体验版已变化，请刷新后重试')
+    api.failNext(409, VERSION_CHANGED, 40900)
     await user.click(dialog.getByRole('button', { name: '提交审核' }))
 
-    expect(await dialog.findByText('体验版已变化，请刷新后重试')).toBeVisible()
+    const [, write] = api.calls('/audit')[0]
+    expect(JSON.parse(String(write?.body))).toMatchObject({ auto_release: autoRelease, version_id: originalID })
+    expect(await dialog.findByText(VERSION_CHANGED)).toBeVisible()
     expect(dialog.getByText('1.0.0')).toBeVisible()
     expect(api.calls('/slots')).toHaveLength(2)
+
     await user.click(dialog.getByRole('button', { name: '取消' }))
     await user.click(trigger)
     const reopened = within(screen.getByRole('dialog'))
@@ -298,11 +305,35 @@ describe('自动发布', () => {
     renderPage('audits')
 
     const control = await screen.findByRole('switch', { name: '自动发布' })
-    api.failNext(409, '审核状态已变化')
+    api.failNext(500, '自动发布设置保存失败，请重试')
     await user.click(control)
-    expect(await screen.findByText('审核状态已变化')).toBeVisible()
+    expect(await screen.findByText('自动发布设置保存失败，请重试')).toBeVisible()
     expect(control).not.toBeChecked()
     expect(api.calls('/audits?')).toHaveLength(2)
+  })
+
+  it.each(['versions', 'audits'] as const)('%s 开关遇到审核结束时刷新为只读状态', async (page) => {
+    const user = userEvent.setup()
+    const auditing = version({ stage: 'auditing', audit_id: '55' })
+    const slots: Partial<MPSlots> = { auditing }
+    const items = [auditing]
+    const api = stubApi(slots, items)
+    renderPage(page)
+
+    const records = within(await screen.findByRole('table'))
+    const control = records.getByRole('switch', { name: '自动发布' })
+    const approved: MPVersion = { ...auditing, stage: 'audit_ok' }
+    slots.auditing = null
+    slots.approved = approved
+    items[0] = approved
+    api.failNext(409, VERSION_CHANGED, 40900)
+
+    await user.click(control)
+    expect(await screen.findByText(VERSION_CHANGED)).toBeVisible()
+    expect(records.getByText('审核通过')).toBeVisible()
+    expect(records.getByText('未开启')).toBeVisible()
+    expect(screen.queryByRole('switch', { name: '自动发布' })).not.toBeInTheDocument()
+    expect(api.calls(`/${page}?`)).toHaveLength(2)
   })
 
   it('待发布卡片持续显示自动发布失败的原因，允许手动发布该审核单', async () => {
@@ -358,5 +389,56 @@ describe('自动发布', () => {
     expect(table.getByText('自动发布失败')).toBeVisible()
     expect(table.getByText('发布请求被微信拒绝')).toBeVisible()
     expect(table.queryByRole('switch')).not.toBeInTheDocument()
+  })
+})
+
+describe('同步审核', () => {
+  it('同步后在线上版展示自动发布成功', async () => {
+    const user = userEvent.setup()
+    const auditing = version({ stage: 'auditing', audit_id: '55', auto_release: true })
+    const slots: Partial<MPSlots> = { auditing }
+    const api = stubApi(slots)
+    renderPage()
+
+    const trigger = await screen.findByRole('button', { name: '同步审核' })
+    slots.auditing = null
+    slots.released = { ...auditing, stage: 'released', auto_release_status: 'success' }
+    api.completeSync({
+      audit_applied: true,
+      audit: { audit_id: '55', status: 0, reason: '', screenshot: '', user_version: '1.0.0' },
+      history_versions: [],
+    })
+
+    await user.click(trigger)
+    expect(await screen.findByText('已更新本地审核状态')).toBeVisible()
+    const online = within(screen.getByRole('region', { name: '线上版' }))
+    expect(online.getByText('自动发布成功')).toBeVisible()
+    expect(api.calls('/slots')).toHaveLength(2)
+  })
+
+  it('审核状态未更新时仍显示自动发布失败', async () => {
+    const user = userEvent.setup()
+    const approved = version({ stage: 'audit_ok', audit_id: '55', auto_release: true, auto_release_status: 'running' })
+    const slots: Partial<MPSlots> = { approved }
+    const api = stubApi(slots)
+    renderPage()
+
+    const trigger = await screen.findByRole('button', { name: '同步审核' })
+    slots.approved = {
+      ...approved,
+      auto_release_status: 'failed',
+      auto_release_error: '发布结果未知，请先核对微信侧线上版本',
+    }
+    api.completeSync({
+      audit_applied: false,
+      audit: { audit_id: '55', status: 0, reason: '', screenshot: '', user_version: '1.0.0' },
+      history_versions: [],
+    })
+
+    await user.click(trigger)
+    expect(await screen.findByText('本地审核状态未更新')).toBeVisible()
+    const pending = within(screen.getByRole('region', { name: '待发布' }))
+    expect(pending.getByText('自动发布失败')).toBeVisible()
+    expect(pending.getByText('发布结果未知，请先核对微信侧线上版本')).toBeVisible()
   })
 })

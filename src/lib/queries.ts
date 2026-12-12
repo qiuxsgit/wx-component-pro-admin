@@ -565,7 +565,7 @@ export function useMPSubmitAudit(appid: string) {
       feedback_info: string
       item_list?: unknown[]
       auto_release: boolean
-      version_id?: string
+      version_id: string
     }) => apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/audit`, body),
     onSettled: () => invalidateMP(qc, appid),
   })

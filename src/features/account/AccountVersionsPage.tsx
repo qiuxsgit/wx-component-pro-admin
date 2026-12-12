@@ -144,7 +144,7 @@ export function AccountVersionsPage() {
       {sync.isSuccess ? (
         <Alert tone={sync.data.audit_applied ? 'ok' : 'idle'} className="mb-4">
           <AlertTitle>
-            {sync.data.audit_applied ? '已按微信侧状态回填本地记录' : '本地记录与微信侧一致，无需改动'}
+            {sync.data.audit_applied ? '已更新本地审核状态' : '本地审核状态未更新'}
           </AlertTitle>
           {sync.data.audit ? (
             <div>
@@ -265,7 +265,11 @@ export function AccountVersionsPage() {
               回退版本
             </Button>
           }
-        />
+        >
+          {released?.auto_release_status === 'success' && (
+            <AutoRelease version={released} save={saveAutoRelease} />
+          )}
+        </Slot>
       </div>
 
       <h2 className="mb-3 text-sm font-semibold text-fg">版本记录</h2>
