@@ -1,16 +1,7 @@
 import type { Tone } from '@/components/ui/badge'
 import type { MPSlots, MPStage, MPVersion } from './types'
 
-/**
- * 三槽位的可用操作矩阵（设计 §8）。
- *
- * [重要] 抽成纯函数是为了能被单测钉死。这套判断散进 JSX 里之后，
- * 「审核期间还能不能再传体验版」这类问题就只能靠一个个手点去验证 ——
- * 而三个槽位各有空/非空两态，组合有十几种。
- *
- * [重要] 三个槽位是**并行**的：审核期间可以再传体验版，线上版与体验版可以
- * 长期不同步。所以这里没有任何"上一步没做完就不让做下一步"的判断。
- */
+/** 四栏的可用操作矩阵。审核期间仍可提交新的体验版。 */
 export interface SlotActions {
   /** 上传体验版：任何时候都可以，包括审核期间。 */
   canCommit: boolean
@@ -20,7 +11,7 @@ export interface SlotActions {
   canSubmitAudit: boolean
   /** 撤回审核：有进行中的审核。微信限制每天最多 3 次。 */
   canWithdrawAudit: boolean
-  /** 发布：有审核通过待发布的版本。 */
+  /** 发布：有待发布版本，且未在自动发布。 */
   canRelease: boolean
   /** 回退：有线上版才有"退回上一个"这回事。 */
   canRevert: boolean
@@ -34,20 +25,20 @@ export function slotActions(slots: MPSlots): SlotActions {
     canViewQRCode: hasTrial,
     canSubmitAudit: hasTrial && !hasAuditing,
     canWithdrawAudit: hasAuditing,
-    canRelease: slots.approved !== null,
+    canRelease: slots.approved !== null && slots.approved.auto_release_status !== 'running',
     canRevert: slots.released !== null,
   }
 }
 
 /** 阶段的展示文案与状态色。 */
-export function stageView(v: MPVersion): { label: string; tone: Tone } {
+export function stageView(v: MPVersion, onlyAudited = false): { label: string; tone: Tone } {
+  if (onlyAudited && (v.stage === 'audit_expired' || v.stage === 'released' || v.stage === 'superseded')) {
+    return stageViewOf('audit_ok', v.audit_id)
+  }
   return stageViewOf(v.stage, v.audit_id)
 }
 
-/**
- * auditID 参数不是多余的：`committed` 且 audit_id 非 '0' 表示**审核被撤回后
- * 退回体验版**。服务端刻意没有第七个 stage，撤回的证据就是这个组合。
- */
+/** `committed` 带审核单号表示撤回后退回体验版。 */
 export function stageViewOf(stage: MPStage, auditID: string): { label: string; tone: Tone } {
   switch (stage) {
     case 'committed':
@@ -58,6 +49,8 @@ export function stageViewOf(stage: MPStage, auditID: string): { label: string; t
       return { label: '审核中', tone: 'warn' }
     case 'audit_ok':
       return { label: '审核通过', tone: 'ok' }
+    case 'audit_expired':
+      return { label: '已被替代', tone: 'idle' }
     case 'audit_fail':
       return { label: '审核驳回', tone: 'bad' }
     case 'released':

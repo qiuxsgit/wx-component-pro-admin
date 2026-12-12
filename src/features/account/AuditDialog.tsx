@@ -44,15 +44,16 @@ function AuditForm({
   appid,
   onDone,
 }: {
-  trial: MPVersion | null
+  trial: MPVersion
   appid: string
   onDone: () => void
 }) {
   const submit = useMPSubmitAudit(appid)
   // 提审的就是这个体验版，它上传时写的说明就是要给审核人员看的那句话 —— 直接带出来当默认值。
-  const [versionDesc, setVersionDesc] = useState(trial?.user_desc ?? '')
+  const [versionDesc, setVersionDesc] = useState(trial.user_desc)
   const [feedback, setFeedback] = useState('')
   const [itemList, setItemList] = useState('')
+  const [autoRelease, setAutoRelease] = useState(false)
   const [touched, setTouched] = useState(false)
 
   const itemErr = touched ? validateItemList(itemList) : undefined
@@ -60,14 +61,13 @@ function AuditForm({
   const onSubmit = () => {
     setTouched(true)
     if (validateItemList(itemList)) return
-    const body: { version_desc: string; feedback_info: string; item_list?: unknown[] } = {
+    submit.mutate({
       version_desc: versionDesc,
       feedback_info: feedback,
-    }
-    if (itemList.trim() !== '') {
-      body.item_list = JSON.parse(itemList) as unknown[]
-    }
-    submit.mutate(body, { onSuccess: onDone })
+      item_list: itemList.trim() ? JSON.parse(itemList) as unknown[] : undefined,
+      auto_release: autoRelease,
+      version_id: autoRelease ? trial.id : undefined,
+    }, { onSuccess: onDone })
   }
 
   return (
@@ -116,10 +116,17 @@ function AuditForm({
           </p>
         </div>
 
-        <Alert tone="warn">
-          微信对提审有频率限制，且审核期间不能再次提审。若要改代码，
-          先撤回审核、重新上传体验版，再提审。
-        </Alert>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-accent"
+            checked={autoRelease}
+            disabled={submit.isPending}
+            onChange={(event) => setAutoRelease(event.currentTarget.checked)}
+          />
+          审核通过后自动发布
+        </label>
+        <Alert tone="warn">微信对提审有频率限制，审核期间可提交新体验版。</Alert>
 
         {submit.isError ? <ErrorBanner title="提审失败" error={submit.error} /> : null}
       </DialogBody>
@@ -139,31 +146,25 @@ function AuditForm({
 export function AuditDialog({
   appid,
   trial,
-  open,
-  onOpenChange,
+  onClose,
 }: {
   appid: string
   trial: MPVersion | null
-  open: boolean
-  onOpenChange: (v: boolean) => void
+  onClose: () => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(40rem,calc(100vw-2rem))]">
-        <DialogHeader>
-          <DialogTitle>提交审核</DialogTitle>
-          <DialogDescription>
-            提审的是<strong>当前体验版</strong>
-            {trial ? (
-              <>
-                （<Mono>{trial.user_version || '无版本号'}</Mono>）
-              </>
-            ) : null}
-            。审核结果由微信推送回调，本服务收到即更新——不需要在这里等或反复刷新。
-          </DialogDescription>
-        </DialogHeader>
-        <AuditForm trial={trial} appid={appid} onDone={() => onOpenChange(false)} />
-      </DialogContent>
+    <Dialog open={trial !== null} onOpenChange={(open) => { if (!open) onClose() }}>
+      {trial && (
+        <DialogContent className="w-[min(40rem,calc(100vw-2rem))]">
+          <DialogHeader>
+            <DialogTitle>提交审核</DialogTitle>
+            <DialogDescription>
+              提审版本为 <Mono>{trial.user_version || '无版本号'}</Mono>。审核结果由微信推送。
+            </DialogDescription>
+          </DialogHeader>
+          <AuditForm trial={trial} appid={appid} onDone={onClose} />
+        </DialogContent>
+      )}
     </Dialog>
   )
 }

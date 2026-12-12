@@ -15,6 +15,9 @@ function version(over: Partial<MPVersion> = {}): MPVersion {
     audit_id: '0',
     audit_reason: '',
     audit_screenshot: '',
+    auto_release: false,
+    auto_release_status: 'none',
+    auto_release_error: '',
     note: '',
     committed_at: null,
     audited_at: null,
@@ -29,11 +32,7 @@ function slots(over: Partial<MPSlots> = {}): MPSlots {
   return { trial: null, auditing: null, released: null, approved: null, ...over }
 }
 
-/**
- * 设计 §13 点名要覆盖的第一件事：三槽位的可用操作矩阵 ——
- * 每种状态组合下哪些按钮该亮、该禁用。
- */
-describe('三槽位操作矩阵', () => {
+describe('四栏操作矩阵', () => {
   it('空库：只能上传体验版', () => {
     const a = slotActions(slots())
     expect(a).toEqual({
@@ -62,8 +61,6 @@ describe('三槽位操作矩阵', () => {
     expect(a.canWithdrawAudit).toBe(true)
   })
 
-  // [重要] 三槽位是并行的：审核期间**仍然可以**再传体验版。
-  // 这条最容易被写成"审核中就锁死一切"，那是把现实里不存在的顺序强加上去。
   it('审核中仍可上传新的体验版', () => {
     const a = slotActions(slots({ trial: version(), auditing: version({ stage: 'auditing' }) }))
     expect(a.canCommit).toBe(true)
@@ -74,6 +71,15 @@ describe('三槽位操作矩阵', () => {
     expect(a.canRelease).toBe(true)
   })
 
+  it('待发布版本正在自动发布：不可手动发布，仍可提审其它体验版', () => {
+    const a = slotActions(slots({
+      trial: version(),
+      approved: version({ stage: 'audit_ok', auto_release_status: 'running' }),
+    }))
+    expect(a.canRelease).toBe(false)
+    expect(a.canSubmitAudit).toBe(true)
+  })
+
   it('有线上版：可回退', () => {
     const a = slotActions(slots({ released: version({ stage: 'released' }) }))
     expect(a.canRevert).toBe(true)
@@ -81,7 +87,7 @@ describe('三槽位操作矩阵', () => {
     expect(a.canSubmitAudit).toBe(false)
   })
 
-  it('三格都满：除提审外全部可用', () => {
+  it('四栏都满：除提审外全部可用', () => {
     const a = slotActions(
       slots({
         trial: version(),
@@ -99,7 +105,6 @@ describe('三槽位操作矩阵', () => {
 })
 
 describe('阶段展示', () => {
-  // 服务端没有第七个 stage：撤回的证据是 committed + audit_id 非零。
   it('committed 带审核单号表示撤回过', () => {
     expect(stageViewOf('committed', '0').label).toBe('体验版')
     expect(stageViewOf('committed', '').label).toBe('体验版')

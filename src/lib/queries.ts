@@ -107,8 +107,7 @@ export const qk = {
   callbackEvents: (f: CallbackEventFilter) => ['platform', 'callback-events', f] as const,
   callbackEvent: (id: string) => ['platform', 'callback-events', id] as const,
   mpSlots: (appid: string) => ['authorizers', appid, 'mp-slots'] as const,
-  mpVersions: (appid: string, onlyAudited: boolean, offset: number) =>
-    ['authorizers', appid, 'mp-versions', onlyAudited, offset] as const,
+  mpVersionLists: (appid: string) => ['authorizers', appid, 'mp-versions'] as const,
   mpQRCode: (appid: string) => ['authorizers', appid, 'mp-qrcode'] as const,
   mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
   mpDomains: (appid: string) => ['authorizers', appid, 'mp-domains'] as const,
@@ -507,7 +506,7 @@ export function useMPSlots(appid: string) {
 
 export function useMPVersions(appid: string, onlyAudited: boolean, limit: number, offset: number) {
   return useQuery({
-    queryKey: qk.mpVersions(appid, onlyAudited, offset),
+    queryKey: [...qk.mpVersionLists(appid), onlyAudited, offset],
     queryFn: () =>
       apiGet<MPVersionPage>(
         `/authorizers/${encodeURIComponent(appid)}/${onlyAudited ? 'audits' : 'versions'}` +
@@ -524,11 +523,10 @@ export function useMPVersions(appid: string, onlyAudited: boolean, limit: number
  * 服务端返回图片二进制，apiGetImage 转成 data URL；失败时服务端仍回信封，
  * 所以这里能拿到正常的错误对象而不是一张破图。
  */
-export function useMPQRCode(appid: string, enabled: boolean) {
+export function useMPQRCode(appid: string, versionID: string) {
   return useQuery({
-    queryKey: qk.mpQRCode(appid),
-    queryFn: () => apiGetImage(`/authorizers/${encodeURIComponent(appid)}/qrcode`),
-    enabled: enabled && appid !== '',
+    queryKey: [...qk.mpQRCode(appid), versionID],
+    queryFn: ({ signal }) => apiGetImage(`/authorizers/${encodeURIComponent(appid)}/qrcode`, { signal }),
     // 二维码内容随体验版变化，别长期缓存。
     staleTime: 0,
     gcTime: 0,
@@ -537,8 +535,10 @@ export function useMPQRCode(appid: string, enabled: boolean) {
 
 /** 所有小程序写操作共用的失效范围：槽位 + 版本流水 + 审核记录。 */
 function invalidateMP(qc: ReturnType<typeof useQueryClient>, appid: string) {
-  void qc.invalidateQueries({ queryKey: qk.mpSlots(appid) })
-  void qc.invalidateQueries({ queryKey: ['authorizers', appid, 'mp-versions'] })
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: qk.mpSlots(appid) }),
+    qc.invalidateQueries({ queryKey: qk.mpVersionLists(appid) }),
+  ])
 }
 
 export function useMPCommit(appid: string) {
@@ -550,10 +550,9 @@ export function useMPCommit(appid: string) {
       user_desc: string
       ext_json: string
     }) => apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/commit`, body),
-    onSuccess: () => {
-      invalidateMP(qc, appid)
-      // 代码换了，二维码也就换了。
-      void qc.invalidateQueries({ queryKey: qk.mpQRCode(appid) })
+    onSettled: (_data, error) => {
+      if (!error) qc.removeQueries({ queryKey: qk.mpQRCode(appid) })
+      return invalidateMP(qc, appid)
     },
   })
 }
@@ -561,9 +560,23 @@ export function useMPCommit(appid: string) {
 export function useMPSubmitAudit(appid: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { version_desc: string; feedback_info: string; item_list?: unknown[] }) =>
-      apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/audit`, body),
-    onSuccess: () => invalidateMP(qc, appid),
+    mutationFn: (body: {
+      version_desc: string
+      feedback_info: string
+      item_list?: unknown[]
+      auto_release: boolean
+      version_id?: string
+    }) => apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/audit`, body),
+    onSettled: () => invalidateMP(qc, appid),
+  })
+}
+
+export function useMPSetAutoRelease(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ version_id, ...body }: { version_id: string; audit_id: string; auto_release: boolean }) =>
+      apiPut<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/versions/${encodeURIComponent(version_id)}/auto-release`, body),
+    onSettled: () => invalidateMP(qc, appid),
   })
 }
 
@@ -571,15 +584,16 @@ export function useMPWithdrawAudit(appid: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => apiDelete<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/audit`),
-    onSuccess: () => invalidateMP(qc, appid),
+    onSettled: () => invalidateMP(qc, appid),
   })
 }
 
 export function useMPRelease(appid: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/release`),
-    onSuccess: () => invalidateMP(qc, appid),
+    mutationFn: (body: { version_id: string; audit_id: string }) =>
+      apiPost<MPVersion>(`/authorizers/${encodeURIComponent(appid)}/release`, body),
+    onSettled: () => invalidateMP(qc, appid),
   })
 }
 
@@ -603,7 +617,7 @@ export function useMPRevert(appid: string) {
         app_version: appVersion,
       }),
     onSuccess: () => {
-      invalidateMP(qc, appid)
+      void invalidateMP(qc, appid)
       void qc.invalidateQueries({ queryKey: qk.mpHistory(appid) })
     },
   })
@@ -614,7 +628,7 @@ export function useMPSync(appid: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => apiPost<MPSyncResult>(`/authorizers/${encodeURIComponent(appid)}/sync`),
-    onSuccess: () => invalidateMP(qc, appid),
+    onSettled: () => invalidateMP(qc, appid),
   })
 }
 

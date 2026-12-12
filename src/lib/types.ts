@@ -303,16 +303,18 @@ export interface SetupCompleteInput {
 /**
  * 版本所处的阶段。
  *
- * [重要] `committed` 且 `audit_id !== '0'` 表示**审核被撤回后退回体验版**——
- * 服务端刻意不引入第七个 stage，撤回的证据就是这两个字段的组合。
+ * `committed` 且 `audit_id !== '0'` 表示审核撤回后退回体验版。
  */
 export type MPStage =
   | 'committed'
   | 'auditing'
   | 'audit_ok'
+  | 'audit_expired'
   | 'audit_fail'
   | 'released'
   | 'superseded'
+
+export type AutoReleaseStatus = 'none' | 'running' | 'success' | 'failed'
 
 export interface MPVersion {
   /** [重要] 字符串。服务端是 BIGINT，禁止 Number()。 */
@@ -328,6 +330,9 @@ export interface MPVersion {
   audit_reason: string
   /** 驳回截图的 media_id，微信用 | 分隔。 */
   audit_screenshot: string
+  auto_release: boolean
+  auto_release_status: AutoReleaseStatus
+  auto_release_error: string
   note: string
   committed_at: IsoTime | null
   audited_at: IsoTime | null
@@ -336,18 +341,12 @@ export interface MPVersion {
   updated_at: IsoTime
 }
 
-/**
- * 三个并行槽位（设计 §8）。任一为 null 表示该格为空。
- *
- * [重要] 它们不是流程的三个阶段：审核期间可以再传体验版，
- * 线上版与体验版可以长期不同步，审核可以中途撤回。
- */
+/** 任一槽位为 null 表示该栏为空。 */
 export interface MPSlots {
   trial: MPVersion | null
   auditing: MPVersion | null
-  released: MPVersion | null
-  /** 审核通过、等待发布。「发布」按钮亮不亮全看它。 */
   approved: MPVersion | null
+  released: MPVersion | null
 }
 
 export interface MPVersionPage {

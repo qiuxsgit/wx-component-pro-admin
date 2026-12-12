@@ -145,7 +145,7 @@ function CommitForm({
       closeDisabled={commit.isPending}
     >
       <DialogHeader className="shrink-0 px-4 pt-5 pb-4 pr-12 sm:pl-6">
-        <DialogTitle className="text-xl">上传代码</DialogTitle>
+        <DialogTitle className="text-xl">提交代码</DialogTitle>
         <DialogDescription>目标小程序 <Mono>{appid}</Mono></DialogDescription>
       </DialogHeader>
 
@@ -280,7 +280,7 @@ function CommitForm({
               取消
             </Button>
             <Button type="submit" disabled={!canSubmit}>
-              {commit.isPending ? '上传中…' : '上传为体验版'}
+              {commit.isPending ? '提交中…' : '提交代码'}
             </Button>
           </div>
         </DialogFooter>
