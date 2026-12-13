@@ -633,16 +633,8 @@ export interface AIAgentList {
   roles: { role: AIAgentRole; name: string; active_id: string | null }[]
 }
 
-export interface AIModelBillingLimits {
-  input_limit: number
-  output_limit: number
-  output_field: string
-}
-
 export interface AIModelBillingInput extends AIModelChoice {
   markup: string
-  billing_limits: AIModelBillingLimits
-  image?: boolean
 }
 
 export interface AIModel extends AIModelBillingInput {

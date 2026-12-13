@@ -192,20 +192,19 @@ export function AIModelPricesPage() {
   return (
     <>
       <PageHeader title="AI 模型定价" description="每行是一个供应商模型的定价版本。展开可查看时段、用量档及图片规格。"
-        actions={<><AIModelBillingEditor onSaved={() => setNotice('用量配置已保存')} />
+        actions={<><AIModelBillingEditor onSaved={() => setNotice('模型配置已保存')} />
           <ImageModelEditor models={items} versions={pricing.data?.items ?? []} onSaved={() => setNotice('生图模型已保存')} />
           <AIModelPriceEditor models={items} onSaved={() => setNotice('定价版本已保存')} /></>} />
       {notice && <p role="status" className="mb-4 rounded-md border border-ok-bd bg-ok-bg px-3 py-2 text-sm text-ok">{notice}</p>}
       {failed && <ErrorBanner title="加载模型定价失败" error={failed.error} onRetry={() => void failed.refetch()} />}
       {(models.isPending || pricing.isPending) && <Skeleton className="h-36" />}
       {items.length > 0 && <Card className="mb-4 overflow-hidden">
-        <Table aria-label="模型计费用量"><TableHeader><TableRow><TableHead>提供商与模型</TableHead><TableHead>加价倍率</TableHead>
-          <TableHead>输入 Token 上限</TableHead><TableHead>输出 Token 上限</TableHead><TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
+        <Table aria-label="模型加价倍率"><TableHeader><TableRow><TableHead>提供商与模型</TableHead><TableHead>加价倍率</TableHead>
+          <TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
           <TableBody>{items.map(model => <TableRow key={model.id}>
             <TableCell><div>{model.model_name}</div><div className="text-xs text-muted">{model.provider_name}</div></TableCell>
-            <TableCell>{model.markup}</TableCell><TableCell>{model.billing_limits?.input_limit || '—'}</TableCell>
-            <TableCell>{model.billing_limits?.output_limit || '—'}</TableCell>
-            <TableCell className="text-right"><AIModelBillingEditor item={model} onSaved={() => setNotice('用量配置已保存')} /></TableCell>
+            <TableCell>{model.markup}</TableCell>
+            <TableCell className="text-right"><AIModelBillingEditor item={model} onSaved={() => setNotice('加价倍率已保存')} /></TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </Card>}
