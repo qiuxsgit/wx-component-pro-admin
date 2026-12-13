@@ -19,6 +19,14 @@ it('官网名称去掉两侧空白，并按 Unicode 字符限制长度', () => {
     .toBe(false)
 })
 
+it('平台地址允许 HTTP/HTTPS 根地址，拒绝路径、用户信息、查询和片段', () => {
+  const schema = systemSettingSchema('platform_base_url')
+  expect(schema.safeParse({ value: 'https://example.com', remark: '' }).success).toBe(true)
+  expect(schema.safeParse({ value: 'http://example.com/', remark: '' }).success).toBe(true)
+  for (const value of ['https://example.com/app', 'https://user@example.com', 'https://example.com?x=1', 'https://example.com#fragment']) {
+    expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
+  }
+})
 it('系统配置备注最多接受 500 个字符', () => {
   const schema = systemSettingSchema('gfs_url')
   const remark = '备'.repeat(500)

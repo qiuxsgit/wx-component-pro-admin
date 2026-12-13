@@ -20,6 +20,7 @@ import { aiSelectClass } from './AIModelPicker'
 
 const protocol = 'openai-compatible'
 const protocolLabel = 'OpenAI 兼容 · Chat Completions'
+const platformLabels = { '': '普通平台', toapis: 'ToAPIs · 异步生图' } as const
 
 function ProviderEditor({ item }: { item?: AIProvider }) {
   const [open, setOpen] = useState(false)
@@ -34,13 +35,17 @@ function ProviderForm({ item, onSaved }: { item?: AIProvider; onSaved: () => voi
   const id = useId()
   const [name, setName] = useState(item?.name ?? '')
   const [base, setBase] = useState(item?.base_url ?? '')
+  const [platform, setPlatform] = useState<'' | 'toapis'>(item?.platform ?? '')
   const save = useSaveAIProvider()
   const normalize = (value: string) => value.trim().replace(/\/+$/, '')
   const keyRequired = !item?.key_configured || normalize(base) !== normalize(item.base_url)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const api_key = String(new FormData(event.currentTarget).get('key') ?? '')
-    save.mutate({ id: item?.id, input: { name, base_url: base, protocol, api_key } }, { onSuccess: onSaved })
+    const form = new FormData(event.currentTarget)
+    const api_key = String(form.get('key') ?? '')
+    const webhook_secret = String(form.get('webhook_secret') ?? '')
+    const clear_webhook_secret = Boolean(form.get('clear_webhook_secret'))
+    save.mutate({ id: item?.id, input: { name, base_url: base, api_key, protocol, platform, ...(webhook_secret ? { webhook_secret } : {}), ...(clear_webhook_secret ? { clear_webhook_secret: true } : {}) } }, { onSuccess: onSaved })
   }
   return <DialogContent className="w-[30rem]" closeDisabled={save.isPending}>
     <DialogHeader><DialogTitle>{item ? '编辑提供商' : '新增提供商'}</DialogTitle>
@@ -61,6 +66,14 @@ function ProviderForm({ item, onSaved }: { item?: AIProvider; onSaved: () => voi
           <select id={id + 'protocol'} className={aiSelectClass} defaultValue={protocol}>
             <option value={protocol}>{protocolLabel}</option>
           </select></div>
+        <div className="space-y-1"><Label htmlFor={id + 'platform'}>平台</Label>
+          <select id={id + 'platform'} className={aiSelectClass} value={platform} onChange={event => setPlatform(event.target.value as '' | 'toapis')}>
+            <option value="">{platformLabels['']}</option><option value="toapis">{platformLabels.toapis}</option>
+          </select></div>
+        {platform === 'toapis' && <div className="space-y-1"><Label htmlFor={id + 'webhook'}>Webhook 签名密钥</Label>
+          <Input id={id + 'webhook'} name="webhook_secret" type="password" autoComplete="new-password" placeholder={item?.webhook_secret_configured ? '已设置，留空沿用' : undefined} />
+          {item?.webhook_secret_configured && <label className="flex items-center gap-2 text-xs text-muted"><input name="clear_webhook_secret" type="checkbox" />清除 Webhook 密钥</label>}
+          <p className="text-xs text-muted">密钥只用于服务端回调验签，不会回显。</p></div>}
       </DialogBody>
       <DialogFooter><DialogClose asChild><Button type="button" variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
         <Button type="submit" disabled={save.isPending || !name.trim()}>保存提供商</Button></DialogFooter>
@@ -82,12 +95,14 @@ export function AIProvidersPage() {
     {query.isPending && <Skeleton className="h-36" />}
     {query.isError && <ErrorBanner title="加载提供商失败" error={query.error} onRetry={() => void query.refetch()} />}
     {query.data && (items.length === 0 ? <EmptyState title="暂无提供商" /> : <Card className="overflow-hidden">
-      <Table><TableHeader><TableRow><TableHead>名称</TableHead><TableHead>API 基础地址</TableHead><TableHead>协议</TableHead>
-        <TableHead>API Key</TableHead><TableHead>引用 Agent</TableHead><TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
+      <Table><TableHeader><TableRow><TableHead>名称</TableHead><TableHead>API 基础地址</TableHead><TableHead>协议</TableHead><TableHead>平台</TableHead>
+        <TableHead>API Key</TableHead><TableHead>Webhook 密钥</TableHead><TableHead>引用 Agent</TableHead><TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
         <TableBody>{items.map(item => <TableRow key={item.id}>
           <TableCell className="font-medium">{item.name}</TableCell><TableCell className="max-w-72 break-all">{item.base_url}</TableCell>
           <TableCell>{item.protocol === protocol ? protocolLabel : item.protocol}</TableCell>
+          <TableCell>{platformLabels[item.platform] ?? item.platform}</TableCell>
           <TableCell><StatusPill tone={item.key_configured ? 'ok' : 'idle'} label={item.key_configured ? '已设置' : '未设置'} /></TableCell>
+          <TableCell><StatusPill tone={item.webhook_secret_configured ? 'ok' : 'idle'} label={item.webhook_secret_configured ? '已设置' : '未设置'} /></TableCell>
           <TableCell>{item.references}</TableCell><TableCell><div className="flex justify-end gap-1"><ProviderEditor item={item} />
             {item.references === 0 && <DeleteProvider item={item} />}</div></TableCell>
         </TableRow>)}</TableBody>

@@ -11,6 +11,30 @@
 /** 时间一律是 RFC3339 字符串；可空的时间列为 null。 */
 export type IsoTime = string
 
+export type MCPPermission = 1 | 2 | 4
+
+export interface MCPToken {
+  id: string
+  label: string
+  fingerprint: string
+  permissions: number
+  ver: number
+  created_by: string
+  created_at: IsoTime
+  expires_at: IsoTime | null
+  last_used_at: IsoTime | null
+  revoked_at: IsoTime | null
+  status: 'active' | 'expired' | 'revoked'
+}
+
+export interface MCPTokenCreateInput {
+  label: string
+  permissions: number
+  expires_at: IsoTime | null
+}
+
+export type MCPTokenCreateResult = MCPToken & { secret: string }
+
 export interface SetupStatus {
   initialized: boolean
 }
@@ -596,11 +620,18 @@ export interface AIProvider {
   name: string
   base_url: string
   protocol: string
+  platform: '' | 'toapis'
   key_configured: boolean
+  webhook_secret_configured: boolean
   references: number
 }
 
-export type AIProviderInput = Pick<AIProvider, 'name' | 'base_url' | 'protocol'> & { api_key: string }
+export type AIProviderInput = Pick<AIProvider, 'name' | 'base_url' | 'protocol'> & {
+  api_key: string
+  platform?: '' | 'toapis'
+  webhook_secret?: string
+  clear_webhook_secret?: boolean
+}
 
 export interface AIProviderModel {
   id: string

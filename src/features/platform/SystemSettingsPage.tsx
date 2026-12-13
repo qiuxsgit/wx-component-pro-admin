@@ -28,6 +28,7 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   gfs_app_id: { label: 'GFS 应用 ID', help: '填写 GFS 应用分配的 ID。' },
   gfs_app_secret: { label: 'GFS 应用密钥', help: secretHelp },
   gfs_public_read_secret: { label: 'GFS 公开读密钥', help: secretHelp },
+  platform_base_url: { label: '平台对外访问地址', help: '可配置 HTTP 或 HTTPS。ToAPIs 回调只认 HTTPS，HTTP 地址会通过运维查询补偿。最终以服务端校验为准。' },
 }
 
 function SettingEditor({ item, onStart, onSaved }: {
@@ -81,7 +82,7 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
           <Label htmlFor="system-setting-value">配置值</Label>
           <Input
             id="system-setting-value"
-            type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key === 'gfs_url' ? 'url' : 'text'}
+            type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key === 'gfs_url' || item.key === 'platform_base_url' ? 'url' : 'text'}
             min={limit !== undefined ? 0 : undefined}
             max={limit}
             autoComplete={item.secret ? 'new-password' : 'off'}

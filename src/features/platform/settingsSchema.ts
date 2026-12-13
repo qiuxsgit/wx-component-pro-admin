@@ -28,6 +28,18 @@ export function systemSettingSchema(key: string) {
     value = platformName
   } else if (key === 'gfs_url') {
     value = url
+  } else if (key === 'platform_base_url') {
+    value = url.refine((input) => {
+      if (input === '') return true
+      try {
+        const parsed = new URL(input)
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+          parsed.username === '' && parsed.password === '' && parsed.pathname === '/' &&
+          parsed.search === '' && parsed.hash === ''
+      } catch {
+        return false
+      }
+    }, '请输入有效的平台地址')
   }
   return z.object({ value, remark })
 }
