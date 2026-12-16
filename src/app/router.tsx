@@ -17,6 +17,7 @@ import { TenantDetailPage } from '@/features/customers/TenantDetailPage'
 import { TenantsPage } from '@/features/customers/TenantsPage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
 import { DashboardPage } from '@/features/platform/DashboardPage'
+import { MCPTokenPage } from '@/features/platform/MCPTokenPage'
 import { PlatformAdminUsersPage } from '@/features/platform/PlatformAdminUsersPage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
 import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
@@ -179,6 +180,7 @@ export function AppRoutes() {
           <Route path="platform/ai-cost-analysis" element={<AICostAnalysisPage />} />
           <Route path="platform/public-site" element={<PublicSitePage />} />
           <Route path="platform/admin-users" element={<AdminUsersRoute />} />
+          <Route path="platform/mcp-tokens" element={<MCPTokenPage />} />
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />
           <Route path="customers/tenants" element={<TenantsPage />} />
           <Route path="customers/tenants/:tid" element={<TenantDetailPage />} />

@@ -42,6 +42,9 @@ import type {
   EndpointSecretResult,
   GFSUploadToken,
   HistoryVersion,
+  MCPToken,
+  MCPTokenCreateInput,
+  MCPTokenCreateResult,
   MPSlots,
   MPSyncResult,
   MPVersion,
@@ -80,6 +83,7 @@ export const qk = {
   setupStatus: ['setup', 'status'] as const,
   me: ['auth', 'me'] as const,
   platformAdminUsers: ['admin-users'] as const,
+  mcpTokens: ['platform', 'mcp-tokens'] as const,
   authorizers: ['authorizers'] as const,
   authorizer: (appid: string) => ['authorizers', appid] as const,
   funcInfo: (appid: string) => ['authorizers', appid, 'funcinfo'] as const,
@@ -153,6 +157,36 @@ export function useLogin() {
       qc.removeQueries({ queryKey: qk.platformAdminUsers })
       qc.setQueryData(qk.me, data)
     },
+  })
+}
+
+const mcpTokensPath = '/platform/mcp-tokens'
+
+export function useMCPTokens() {
+  return useQuery({
+    queryKey: qk.mcpTokens,
+    queryFn: ({ signal }) => apiGet<{ items: MCPToken[] }>(mcpTokensPath, { signal }),
+  })
+}
+
+export function useCreateMCPToken(onIssued: (secret: string) => void) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: MCPTokenCreateInput) => {
+      const { secret } = await apiPost<MCPTokenCreateResult>(mcpTokensPath, input)
+      // Do not return the secret to the mutation cache.
+      onIssued(secret)
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: qk.mcpTokens }) },
+  })
+}
+
+export function useRevokeMCPToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ver }: Pick<MCPToken, 'id' | 'ver'>) =>
+      apiPost<MCPToken>(`${mcpTokensPath}/${encodeURIComponent(id)}/revoke`, { ver }),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: qk.mcpTokens }) },
   })
 }
 

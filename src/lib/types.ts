@@ -605,7 +605,7 @@ export interface SmsProvidersUpdate {
 }
 
 export type AIAssetKind = 'persona' | 'work' | 'rule' | 'skill'
-export type AIAgentRole = 'write' | 'format' | 'continue' | 'review'
+export type AIAgentRole = 'chat' | 'write' | 'format' | 'continue' | 'review'
 
 export interface AIAsset {
   id: string

@@ -132,3 +132,13 @@ it('启用冲突后亮出新的替换对象并再次确认', async () => {
     { enabled: true, expected_active_id: '11' }, { enabled: true, expected_active_id: '13' },
   ])
 })
+
+it('可为公众号对话选择独立角色', async () => {
+  const user = userEvent.setup()
+  showPage(path => path.endsWith('/ai-agents') ? ok({ items: [], roles: [{ role: 'chat', name: '对话', active_id: null }] }) : undefined)
+  expect(await screen.findByText(/按角色管理公众号的对话/)).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: '新增 Agent' }))
+  const role = await within(screen.getByRole('dialog')).findByRole('combobox', { name: '角色' })
+  await user.selectOptions(role, '对话')
+  expect(role).toHaveValue('chat')
+})

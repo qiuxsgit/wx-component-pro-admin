@@ -76,6 +76,11 @@ location /assets/ {
 
 location /api/admin/v1/ { proxy_pass http://127.0.0.1:8080; }
 location = /api/public/v1/site { proxy_pass http://127.0.0.1:8080; }
+# 服务端需配置 MCP_PUBLIC_ORIGIN（例如 https://wxcp.example.com）。
+location = /mcp {
+    proxy_set_header Host $http_host;
+    proxy_pass http://127.0.0.1:8080;
+}
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
 
 # 内网接口没有鉴权，只允许下游业务服务所在的网段

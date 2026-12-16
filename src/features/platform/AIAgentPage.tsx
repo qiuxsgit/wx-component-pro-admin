@@ -165,7 +165,7 @@ export function AIAgentPage() {
   const items = agents.data?.items ?? []
   const filtered = items.filter(item => (!role || role === item.role) && (!state || item.enabled === (state === 'enabled')))
   return <>
-    <PageHeader title="Agents" description="按角色管理公众号的写文案、排版、续写和审稿。"
+    <PageHeader title="Agents" description="按角色管理公众号的对话、写文案、排版、续写和审稿。"
       actions={agents.data && <AgentEditor roles={roles} selectedRole={role} />} />
     {agents.isPending && <Skeleton className="h-36" />}
     {agents.isError && <ErrorBanner title="加载 Agents 失败" error={agents.error} onRetry={() => void agents.refetch()} />}

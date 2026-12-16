@@ -40,6 +40,7 @@ const navigation = [
   ] },
   { label: '平台设置', links: [
     { to: '/platform/settings', label: '系统设置', icon: SlidersHorizontal },
+    { to: '/platform/mcp-tokens', label: 'Agent MCP', icon: KeyRound },
     { to: '/platform/ai-model-prices', label: 'AI 模型定价', icon: ListOrdered },
     { to: '/platform/ai-credit-settings', label: 'AI 计费', icon: Wallet },
     { to: '/platform/sms-providers', label: '短信供应商', icon: MessageSquare },
