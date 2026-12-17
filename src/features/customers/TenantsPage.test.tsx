@@ -26,7 +26,7 @@ const detail = {
   ...tenant,
   members: [{ account_id: OWNER_ID, phone: tenant.owner_phone, role: 'owner', created_at: tenant.created_at }],
   authorizers: [],
-  role_permissions: { admin: [], user: ['mp.audit'] },
+  role_permissions: { admin: ['mp.audit', 'access_key.manage'], user: [] },
 }
 
 function success(data: unknown, code = 200) {
@@ -82,6 +82,7 @@ describe('租户管理', () => {
 
     await user.click(screen.getByRole('tab', { name: '角色权限' }))
     expect(screen.getByText('暂无权限')).toBeInTheDocument()
+    expect(screen.getByText('管理工作空间访问密钥')).toBeInTheDocument()
     expect(screen.getByText('管理版本审核')).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: '返回工作空间' }))
