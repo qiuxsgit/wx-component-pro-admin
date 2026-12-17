@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { CircleAlert, ExternalLink } from 'lucide-react'
+import { CertificateUpload } from './CertificateUpload'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -9,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCategories, useCategoryOptions, useChangeCategory, type Category } from '@/lib/categories'
 
-type Edit = { action: 'add' } | { action: 'modify' | 'delete'; row: Category }
+type Edit = { action: 'add'; previous?: Category } | { action: 'modify' | 'delete'; row: Category }
 const key = (item: { first: number; second: number }) => `${item.first}-${item.second}`
 const name = (item: { first_name: string; second_name: string }) => `${item.first_name} / ${item.second_name}`
 
@@ -17,16 +19,18 @@ export function CategoryEditor({ appid }: { appid: string }) {
   const { data, error, refetch, isFetching } = useCategories(appid)
   const [edit, setEdit] = useState<Edit>()
   const [notice, setNotice] = useState('')
+  const full = data && (data.quota <= 0 || data.categories.length >= data.category_limit)
   return <Card>
     <CardHeader className="flex items-center justify-between gap-3">
       <CardTitle>{data && `已设置 ${data.categories.length} / ${data.category_limit} 个 · 本周期剩余添加次数 ${data.quota} / ${data.limit}`}</CardTitle>
       <div className="flex gap-2">
         <Button variant="outline" disabled={isFetching} onClick={() => { setNotice(''); void refetch() }}>刷新</Button>
-        <Button disabled={!data || data.quota <= 0 || data.categories.length >= data.category_limit}
+        <Button disabled={!data || full}
           onClick={() => setEdit({ action: 'add' })}>添加类目</Button>
       </div>
     </CardHeader>
     <CardContent className="space-y-4">
+      {full && <Alert tone="warn">{data.quota <= 0 ? '本周期添加次数已用完，暂时无法添加或更换类目。' : '已达到类目数量上限，添加或更换前请先清理不再使用的类目。'}</Alert>}
       {notice && <Alert tone="ok">{notice}</Alert>}
       {error && <ErrorBanner error={error} onRetry={() => void refetch()} />}
       {!data && !error && <Skeleton className="h-24" />}
@@ -43,6 +47,7 @@ export function CategoryEditor({ appid }: { appid: string }) {
             <TableCell className="max-w-80 whitespace-normal">{row.audit_reason || '—'}</TableCell>
             <TableCell><div className="flex gap-2">
               {row.audit_status === 2 && <Button size="sm" variant="outline" onClick={() => setEdit({ action: 'modify', row })}>补充资质</Button>}
+              {[2, 3].includes(row.audit_status) && <Button size="sm" variant="outline" disabled={full} onClick={() => setEdit({ action: 'add', previous: row })}>更换类目</Button>}
               {[2, 3].includes(row.audit_status) && <Button size="sm" variant="danger" onClick={() => setEdit({ action: 'delete', row })}>删除</Button>}
             </div></TableCell>
           </TableRow>)}
@@ -62,6 +67,7 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
 }) {
   const { action } = edit
   const deleting = action === 'delete'
+  const previous = action === 'add' ? edit.previous : undefined
   const options = useCategoryOptions(appid, !deleting)
   const save = useChangeCategory(appid)
   const [search, setSearch] = useState('')
@@ -75,9 +81,9 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
   const ready = !required || (Object.values(files).some(Boolean) && (!manual || custom.trim() !== ''))
   const available = options.data?.filter(v => !rows.some(row => key(row) === key(v)) && name(v).includes(search.trim()))
   return <Dialog open onOpenChange={open => { if (!open && !save.isPending) close() }}>
-    <DialogContent closeDisabled={save.isPending}>
+    <DialogContent className={deleting ? 'w-[28rem]' : 'w-[42rem]'} closeDisabled={save.isPending}>
       <DialogHeader>
-        <DialogTitle>{{ add: '添加类目', modify: '补充资质', delete: '删除类目' }[action]}</DialogTitle>
+        <DialogTitle className="text-base">{{ add: previous ? '更换类目' : '添加类目', modify: '补充资质', delete: '删除类目' }[action]}</DialogTitle>
         <DialogDescription>{pair ? name(pair) : '请选择与小程序实际提供的服务相符的类目。'}</DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-4">
@@ -86,24 +92,38 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
           !options.data ? <Skeleton className="h-16" /> :
           <fieldset disabled={save.isPending} className="space-y-3 text-sm">
             {action === 'add' ? <>
+              {previous && <Alert>当前为「{name(previous)}」。提交新类目会占用一次添加额度。原类目会保留，待新类目审核通过后可手动删除。</Alert>}
               <Input type="search" aria-label="搜索类目" placeholder="搜索一级或二级类目" value={search}
                 onChange={e => { setSearch(e.target.value); setSelected(''); setFiles({}); setCustom(''); save.reset() }} />
               <select aria-label="服务类目" className="w-full rounded-md border border-border-strong bg-bg p-2"
               value={selected} onChange={e => { setSelected(e.target.value); setFiles({}); setCustom(''); save.reset() }}>
               <option value="">{available?.length ? '请选择服务类目' : '没有可添加的匹配类目'}</option>
               {available?.map(v => <option key={key(v)} value={key(v)}>{name(v)}</option>)}
-            </select></> : <Alert tone="warn">{item ? edit.row.audit_reason : '当前主体已无法选择此类目，请前往微信公众平台核对。'}</Alert>}
+            </select></> : <Alert tone="warn" className="flex items-start gap-2.5">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" />
+              <div><p className="font-medium">审核未通过</p>
+                <p className="mt-0.5">{item ? edit.row.audit_reason || '请检查资质材料并重新提交。' : '当前主体已无法选择此类目，请前往微信公众平台核对。'}</p>
+              </div>
+            </Alert>}
             {item && <div key={selected} className="space-y-3">
               {item.remark && <p>{item.remark}</p>}
               {!required ? <p>该类目无需提交资质。</p> : <>
-                <p className="text-muted">请按微信要求上传对应资质，每张不超过 2 MB，支持 JPG、PNG、GIF。</p>
+                <div className="flex items-center justify-between pt-1">
+                  <h3 className="font-semibold">资质材料</h3>
+                  <span className="text-xs text-muted">JPG、PNG、GIF · 每张不超过 2 MB</span>
+                </div>
                 {manual && <label>资质名称<Input value={custom} onChange={e => setCustom(e.target.value)} /></label>}
-                {(manual ? [[{ name: '资质图片', url: '' }]] : item.groups).map((group, index) => <div key={index} className="space-y-2">
-                  {item.groups.length > 1 && <h4>资质组 {index + 1}</h4>}
-                  {group.map(doc => <div key={doc.name}>
-                    {doc.name} {/^https?:\/\//.test(doc.url) && <a className="text-accent" href={doc.url} target="_blank" rel="noreferrer">查看示例</a>}
-                    <Input aria-label={doc.name} type="file" accept="image/jpeg,image/png,image/gif"
-                      onChange={e => setFiles({ ...files, [doc.name]: e.target.files?.[0] })} />
+                {(manual ? [[{ name: '资质图片', url: '' }]] : item.groups).map((group, index) => <div key={index} className="space-y-3">
+                  {group.map(doc => <div key={doc.name} className="space-y-2">
+                    <div className="flex items-start gap-2">
+                      {item.groups.length > 1 && <span className="shrink-0 rounded bg-raised px-1.5 py-0.5 text-xs text-muted">第 {index + 1} 组</span>}
+                      <span className="flex-1 leading-5">{doc.name}</span>
+                      {/^https?:\/\//.test(doc.url) && <a className="inline-flex shrink-0 items-center gap-1 text-[13px] text-accent hover:underline" href={doc.url} target="_blank" rel="noreferrer">
+                        查看示例<ExternalLink className="size-3.5" />
+                      </a>}
+                    </div>
+                    <CertificateUpload name={doc.name} file={files[doc.name]}
+                      onChange={file => { setFiles(current => ({ ...current, [doc.name]: file })); save.reset() }} />
                   </div>)}
                 </div>)}
               </>}
@@ -115,7 +135,7 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
         <Button variant="outline" disabled={save.isPending} onClick={close}>取消</Button>
         <Button variant={deleting ? 'danger' : 'default'} disabled={save.isPending || (!deleting && (!item || !ready || !!options.error))}
           onClick={() => pair && save.mutate({ action, pair, files: manual ? { [custom.trim()]: files['资质图片'] } : files }, { onSuccess: saved })}>
-          {save.isPending ? '提交中…' : deleting ? '删除类目' : '提交审核'}
+          {save.isPending ? '提交中…' : deleting ? '删除类目' : previous ? '提交新类目' : '提交审核'}
         </Button>
       </DialogFooter>
     </DialogContent>
