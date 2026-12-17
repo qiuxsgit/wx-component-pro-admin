@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert, ExternalLink } from 'lucide-react'
+import { ChevronRight, CircleAlert, ExternalLink } from 'lucide-react'
 import { CertificateUpload } from './CertificateUpload'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Alert } from '@/components/ui/alert'
@@ -12,8 +12,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useCategories, useCategoryOptions, useChangeCategory, type Category } from '@/lib/categories'
 
 type Edit = { action: 'add'; previous?: Category } | { action: 'modify' | 'delete'; row: Category }
-const key = (item: { first: number; second: number }) => `${item.first}-${item.second}`
-const name = (item: { first_name: string; second_name: string }) => `${item.first_name} / ${item.second_name}`
+type CategoryPair = Pick<Category, 'first' | 'second' | 'first_name' | 'second_name'>
+const key = (item: CategoryPair) => `${item.first}-${item.second}`
+const name = (item: CategoryPair) => `${item.first_name} / ${item.second_name}`
 
 export function CategoryEditor({ appid }: { appid: string }) {
   const { data, error, refetch, isFetching } = useCategories(appid)
@@ -70,7 +71,6 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
   const previous = action === 'add' ? edit.previous : undefined
   const options = useCategoryOptions(appid, !deleting)
   const save = useChangeCategory(appid)
-  const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(action === 'add' ? '' : key(edit.row))
   const [files, setFiles] = useState<Record<string, File | undefined>>({})
   const [custom, setCustom] = useState('')
@@ -79,7 +79,6 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
   const required = item?.sensitive || action === 'modify' || Boolean(item?.groups.length)
   const manual = required && !item?.groups.length
   const ready = !required || (Object.values(files).some(Boolean) && (!manual || custom.trim() !== ''))
-  const available = options.data?.filter(v => !rows.some(row => key(row) === key(v)) && name(v).includes(search.trim()))
   return <Dialog open onOpenChange={open => { if (!open && !save.isPending) close() }}>
     <DialogContent className={deleting ? 'w-[28rem]' : 'w-[42rem]'} closeDisabled={save.isPending}>
       <DialogHeader>
@@ -93,13 +92,9 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
           <fieldset disabled={save.isPending} className="space-y-3 text-sm">
             {action === 'add' ? <>
               {previous && <Alert>当前为「{name(previous)}」。提交新类目会占用一次添加额度。原类目会保留，待新类目审核通过后可手动删除。</Alert>}
-              <Input type="search" aria-label="搜索类目" placeholder="搜索一级或二级类目" value={search}
-                onChange={e => { setSearch(e.target.value); setSelected(''); setFiles({}); setCustom(''); save.reset() }} />
-              <select aria-label="服务类目" className="w-full rounded-md border border-border-strong bg-bg p-2"
-              value={selected} onChange={e => { setSelected(e.target.value); setFiles({}); setCustom(''); save.reset() }}>
-              <option value="">{available?.length ? '请选择服务类目' : '没有可添加的匹配类目'}</option>
-              {available?.map(v => <option key={key(v)} value={key(v)}>{name(v)}</option>)}
-            </select></> : <Alert tone="warn" className="flex items-start gap-2.5">
+              <CategoryTree items={options.data.filter(v => !rows.some(row => key(row) === key(v)))}
+                selected={selected} onSelect={value => { setSelected(value); setFiles({}); setCustom(''); save.reset() }} />
+            </> : <Alert tone="warn" className="flex items-start gap-2.5">
               <CircleAlert className="mt-0.5 size-4 shrink-0" />
               <div><p className="font-medium">审核未通过</p>
                 <p className="mt-0.5">{item ? edit.row.audit_reason || '请检查资质材料并重新提交。' : '当前主体已无法选择此类目，请前往微信公众平台核对。'}</p>
@@ -140,4 +135,47 @@ function CategoryDialog({ appid, edit, rows, close, saved }: {
       </DialogFooter>
     </DialogContent>
   </Dialog>
+}
+
+function CategoryTree({ items, selected, onSelect }: {
+  items: CategoryPair[]; selected: string; onSelect: (value: string) => void
+}) {
+  const [search, setSearch] = useState('')
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({})
+  const query = search.trim()
+  const groups = new Map<number, CategoryPair[]>()
+  for (const item of items) {
+    if (!name(item).includes(query)) continue
+    const group = groups.get(item.first)
+    if (group) group.push(item)
+    else groups.set(item.first, [item])
+  }
+
+  return <>
+    <Input type="search" aria-label="搜索类目" placeholder="搜索一级或二级类目" value={search}
+      onChange={e => { setSearch(e.target.value); setExpanded({}); onSelect('') }} />
+    <div key={query} role="group" aria-label="服务类目" className="max-h-64 divide-y overflow-y-auto rounded-md border border-border-strong">
+      {!groups.size && <p className="p-4 text-center text-muted">没有可添加的匹配类目</p>}
+      {Array.from(groups, ([first, children]) => {
+        const open = expanded[first] ?? Boolean(query)
+        const title = children[0].first_name
+        return <div key={first}>
+          <button type="button" aria-expanded={open} onClick={() => setExpanded({ ...expanded, [first]: !open })}
+            className="flex w-full items-center gap-2 px-3 py-2 font-medium hover:bg-raised focus-visible:-outline-offset-2">
+            <ChevronRight className={`size-4 text-muted ${open ? 'rotate-90' : ''}`} />
+            {title}
+            <span aria-hidden="true" className="ml-auto text-xs text-muted">{children.length}</span>
+          </button>
+          {open && <div role="group" aria-label={title} className="mb-1 ml-5 border-l pl-2 pr-1">
+            {children.map(child => <label key={key(child)}
+              className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 hover:bg-raised has-checked:bg-accent/10 has-checked:text-accent">
+              <input type="radio" name="category" className="size-4 accent-accent" value={key(child)}
+                checked={selected === key(child)} onChange={e => onSelect(e.target.value)} />
+              {child.second_name}
+            </label>)}
+          </div>}
+        </div>
+      })}
+    </div>
+  </>
 }
