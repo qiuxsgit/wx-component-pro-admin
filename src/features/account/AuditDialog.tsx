@@ -16,8 +16,11 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FieldError } from '@/features/setup/FieldError'
+import { useAuditCategories, type AuditCategory } from '@/lib/categories'
 import { useMPSubmitAudit } from '@/lib/queries'
 import type { MPVersion } from '@/lib/types'
+
+const categoryKey = (v: AuditCategory) => [v.first_id, v.second_id, v.third_id].join('-')
 
 /** item_list 是透传给微信的类目覆盖，必须是 JSON 数组。 */
 function validateItemList(v: string): string | undefined {
@@ -29,6 +32,7 @@ function validateItemList(v: string): string | undefined {
     return 'item_list 不是合法 JSON'
   }
   if (!Array.isArray(parsed)) return 'item_list 必须是数组'
+  if (parsed.length > 5) return '最多选择 5 个提审类目'
   return undefined
 }
 
@@ -52,6 +56,9 @@ function AuditForm({
   // 提审的就是这个体验版，它上传时写的说明就是要给审核人员看的那句话 —— 直接带出来当默认值。
   const [versionDesc, setVersionDesc] = useState(trial.user_desc)
   const [feedback, setFeedback] = useState('')
+  const categories = useAuditCategories(appid)
+  const [selected, setSelected] = useState<AuditCategory[]>([])
+  const [advanced, setAdvanced] = useState(false)
   const [itemList, setItemList] = useState('')
   const [autoRelease, setAutoRelease] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -64,7 +71,8 @@ function AuditForm({
     submit.mutate({
       version_desc: versionDesc,
       feedback_info: feedback,
-      item_list: itemList.trim() ? JSON.parse(itemList) as unknown[] : undefined,
+      item_list: advanced ? (itemList.trim() ? JSON.parse(itemList) as unknown[] : undefined)
+        : selected.length ? selected : undefined,
       auto_release: autoRelease,
       version_id: trial.id,
     }, { onSuccess: onDone })
@@ -99,21 +107,32 @@ function AuditForm({
         </div>
 
         <div>
-          <Label htmlFor="il">item_list（高级，可留空）</Label>
-          <textarea
-            id="il"
-            rows={4}
-            className="mt-1.5 w-full rounded-md border border-border-strong bg-bg px-3 py-2 font-mono text-[12px] text-fg focus-visible:border-accent focus-visible:outline-none"
-            placeholder='[{"address":"pages/index","tag":"","first_class":"","first_id":0}]'
-            value={itemList}
-            onChange={(e) => setItemList(e.target.value)}
-            aria-invalid={Boolean(itemErr)}
-          />
-          <FieldError message={itemErr} />
-          <p className="mt-1 text-[12px] leading-relaxed text-faint">
-            留空是<strong>正常用法</strong>：微信会按小程序自己配置的服务类目处理。
-            只有需要覆盖类目时才填，结构以微信「提交审核」文档为准。
-          </p>
+          <div className="flex items-center justify-between">
+            <Label>提审类目（选填）</Label>
+            <Button variant="link" size="sm" onClick={() => {
+              setItemList(!advanced && selected.length ? JSON.stringify(selected, null, 2) : '')
+              setSelected([])
+              setAdvanced(!advanced)
+            }}>{advanced ? '清空并返回类目选择' : '编辑高级 JSON'}</Button>
+          </div>
+          {advanced ? <>
+            <textarea aria-label="页面类目 JSON 数组" rows={4}
+              className="w-full rounded-md border border-border-strong bg-bg px-3 py-2 font-mono text-[12px] text-fg focus-visible:border-accent focus-visible:outline-none"
+              value={itemList} onChange={e => setItemList(e.target.value)} aria-invalid={Boolean(itemErr)} />
+            <FieldError message={itemErr} />
+          </> : categories.error ? <ErrorBanner title="无法读取提审类目" error={categories.error} onRetry={() => void categories.refetch()} /> :
+            <div className="max-h-36 space-y-2 overflow-y-auto py-1 text-sm">
+              {categories.isPending ? '正在读取类目…' : !categories.data?.length ? '暂无可选类目，请先添加服务类目并等待审核通过。' :
+                categories.data.map(item => {
+                  const checked = selected.some(v => categoryKey(v) === categoryKey(item))
+                  return <label key={categoryKey(item)} className="flex items-center gap-2">
+                    <input type="checkbox" checked={checked} disabled={!checked && selected.length >= 5}
+                      onChange={() => setSelected(checked ? selected.filter(v => categoryKey(v) !== categoryKey(item)) : [...selected, item])} />
+                    {[item.first_class, item.second_class, item.third_class].filter(Boolean).join(' / ')}
+                  </label>
+                })}
+            </div>}
+          <p className="mt-1 text-[12px] text-faint">最多选择 5 项。留空沿用微信配置，不会修改主营类目。</p>
         </div>
 
         <label className="flex items-center gap-2 text-sm">

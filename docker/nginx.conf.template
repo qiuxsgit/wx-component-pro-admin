@@ -21,6 +21,11 @@ server {
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
 
+    location ~ ^/api/admin/v1/authorizers/[^/]+/categories/file$ {
+        client_max_body_size 3m;
+        proxy_pass ${API_UPSTREAM};
+    }
+
     location /api/admin/v1/ { proxy_pass ${API_UPSTREAM}; }
     location = /api/public/v1/site { proxy_pass ${API_UPSTREAM}; }
     location = /mcp {

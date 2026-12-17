@@ -36,7 +36,7 @@ function TabLink({ to, end, children }: { to: string; end?: boolean; children: s
 /**
  * 账号区外壳：账号身份 + 分页签。
  *
- * 版本、审核、域名与隐私页签仅供小程序使用。
+ * 版本、审核、服务类目、域名与隐私页签仅供小程序使用。
  */
 function AccountLayout({ appid }: { appid: string }) {
   const { data, isPending, isError, error, refetch } = useAuthorizer(appid)
@@ -105,6 +105,7 @@ function AccountLayout({ appid }: { appid: string }) {
           <>
             <TabLink to="versions">版本与发布</TabLink>
             <TabLink to="audits">审核记录</TabLink>
+            <TabLink to="categories">服务类目</TabLink>
             <TabLink to="domain">域名</TabLink>
             <TabLink to="privacy">隐私</TabLink>
           </>

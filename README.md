@@ -74,6 +74,10 @@ location /assets/ {
     add_header Cache-Control "public, max-age=31536000, immutable";
 }
 
+location ~ ^/api/admin/v1/authorizers/[^/]+/categories/file$ {
+    client_max_body_size 3m;
+    proxy_pass http://127.0.0.1:8080;
+}
 location /api/admin/v1/ { proxy_pass http://127.0.0.1:8080; }
 location = /api/public/v1/site { proxy_pass http://127.0.0.1:8080; }
 # 服务端需配置 MCP_PUBLIC_ORIGIN（例如 https://wxcp.example.com）。

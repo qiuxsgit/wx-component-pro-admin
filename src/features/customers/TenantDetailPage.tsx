@@ -37,6 +37,7 @@ const permissionNames: Record<string, string> = {
   'authorizer.unbind': '移除微信账号',
   'oplog.view': '查看操作日志',
   'mp.code.commit': '提交模板代码',
+  'mp.category.manage': '管理服务类目和资质',
   'mp.audit': '管理版本审核',
   'mp.release': '发布与回退版本',
   'mp.domain': '修改服务器域名',

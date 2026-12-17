@@ -53,6 +53,7 @@ function stubApi(slots: Partial<MPSlots>, items: MPVersion[] = []) {
       items = items.map((item) => item.id === updated.id ? updated : item)
       return json(updated)
     }
+    if (url.endsWith('/categories/audit')) return json([{ first_id: 1, second_id: 2, third_id: 3, first_class: '工具', second_class: '查询', third_class: '天气' }])
     if (url.endsWith('/slots')) {
       return json({ trial: null, auditing: null, released: null, approved: null, ...slots })
     }
@@ -242,7 +243,7 @@ describe('自动发布', () => {
     await user.click(checkbox())
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '提交审核' }))
 
-    const [, write] = api.calls('/audit')[0]
+    const [, write] = api.calls('/audit').filter(([, init]) => init?.method === 'POST')[0]
     expect(write?.method).toBe('POST')
     expect(JSON.parse(String(write?.body))).toMatchObject({
       auto_release: true,
@@ -265,7 +266,7 @@ describe('自动发布', () => {
     api.failNext(409, VERSION_CHANGED, 40900)
     await user.click(dialog.getByRole('button', { name: '提交审核' }))
 
-    const [, write] = api.calls('/audit')[0]
+    const [, write] = api.calls('/audit').filter(([, init]) => init?.method === 'POST')[0]
     expect(JSON.parse(String(write?.body))).toMatchObject({ auto_release: autoRelease, version_id: originalID })
     expect(await dialog.findByText(VERSION_CHANGED)).toBeVisible()
     expect(dialog.getByText('1.0.0')).toBeVisible()
@@ -441,4 +442,18 @@ describe('同步审核', () => {
     expect(pending.getByText('自动发布失败')).toBeVisible()
     expect(pending.getByText('发布结果未知，请先核对微信侧线上版本')).toBeVisible()
   })
+})
+
+it('选中三级提审类目时带上微信的 ID 和名称', async () => {
+  const user = userEvent.setup()
+  const api = stubApi({ trial: version() })
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: '提交审核' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.click(await dialog.findByLabelText('工具 / 查询 / 天气'))
+  await user.click(dialog.getByRole('button', { name: '提交审核' }))
+  const write = api.calls('/audit').find(([, init]) => init?.method === 'POST')?.[1]
+  expect(JSON.parse(String(write?.body)).item_list).toEqual([{
+    first_id: 1, second_id: 2, third_id: 3, first_class: '工具', second_class: '查询', third_class: '天气',
+  }])
 })
