@@ -12,78 +12,118 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FieldError } from '@/features/setup/FieldError'
 import { ApiError } from '@/lib/api'
-import { usePublicSite, usePublicSiteSettings, useSavePublicSiteSettings, useUploadPublicSiteIcon } from '@/lib/queries'
+import { usePublicSite, usePublicSiteSettings, useSavePublicSiteSettings, useUploadPublicSiteImage } from '@/lib/queries'
 import type { PublicSiteSettings, PublicSiteUpdate } from '@/lib/types'
 
 import { publicSiteSchema } from './settingsSchema'
 
-const MAX_ICON_SIZE = 512 * 1024
+const MAX_IMAGE_SIZE = 512 * 1024
 const DEFAULT_NAME = '微信第三方平台'
 
-type IconDraft =
+type ImageDraft =
   | { kind: 'default' }
   | { kind: 'upload'; file: File; preview: string; uploaded?: { fileID: string; ticket: string } }
 
-function PublicSiteForm({ settings }: { settings: PublicSiteSettings }) {
-  const save = useSavePublicSiteSettings()
-  const upload = useUploadPublicSiteIcon()
-  const fileInput = useRef<HTMLInputElement>(null)
-  const [iconDraft, setIconDraft] = useState<IconDraft | null>(null)
-  const [fileError, setFileError] = useState('')
-  const { control, register, reset, handleSubmit, formState: { dirtyFields, errors, isSubmitting } } = useForm({
-    resolver: zodResolver(publicSiteSchema),
-    defaultValues: { platform_name: settings.platform_name, console_url: settings.console_url },
-    values: { platform_name: settings.platform_name, console_url: settings.console_url },
-    resetOptions: { keepDirtyValues: true },
-  })
-  const [platformName, consoleURL] = useWatch({ control, name: ['platform_name', 'console_url'] })
-  const nameChanged = dirtyFields.platform_name && platformName.trim() !== settings.platform_name
-  const consoleChanged = dirtyFields.console_url && consoleURL.trim() !== settings.console_url
-  const changed = Boolean(nameChanged || consoleChanged || iconDraft)
-  const preview = iconDraft?.kind === 'upload' ? iconDraft.preview : undefined
+function useSiteImage(purpose: 'icon' | 'wechat_qrcode', savedID: string) {
+  const upload = useUploadPublicSiteImage(purpose)
+  const [draft, setDraft] = useState<ImageDraft | null>(null)
+  const [error, setError] = useState('')
+  const preview = draft?.kind === 'upload' ? draft.preview : undefined
 
   useEffect(() => {
     if (preview) return () => URL.revokeObjectURL(preview)
   }, [preview])
 
-  function chooseIcon(event: ChangeEvent<HTMLInputElement>) {
+  function reset(next: ImageDraft | null = null) {
+    setDraft(next)
+    setError('')
+    upload.reset()
+  }
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    if (file.type !== 'image/png' || file.size > MAX_ICON_SIZE) {
-      setFileError('请选择不超过 512 KB 的 PNG 图片。')
+    const qr = purpose === 'wechat_qrcode'
+    const valid = file.type === 'image/png' || (qr && file.type === 'image/jpeg')
+    if (!valid || !file.size || file.size > MAX_IMAGE_SIZE) {
+      setError(qr ? '请选择不超过 512 KB 的 PNG 或 JPEG 图片。' : '请选择不超过 512 KB 的 PNG 图片。')
       return
     }
-    setFileError('')
-    setIconDraft({ kind: 'upload', file, preview: URL.createObjectURL(file) })
-    upload.reset()
-    save.reset()
+    reset({ kind: 'upload', file, preview: URL.createObjectURL(file) })
   }
+
+  async function prepare() {
+    if (!draft) return
+    if (draft.kind === 'default') return { fileID: '', ticket: undefined }
+    const uploaded = draft.uploaded ?? await upload.mutateAsync(draft.file)
+    setDraft({ ...draft, uploaded })
+    return uploaded
+  }
+
+  function expire() {
+    if (draft?.kind === 'upload') setDraft({ ...draft, uploaded: undefined })
+  }
+
+  const clear = () => reset(savedID ? { kind: 'default' } : null)
+  return { draft, preview, error, upload, choose, clear, reset, prepare, expire }
+}
+
+function siteValues(settings: PublicSiteSettings) {
+  return {
+    platform_name: settings.platform_name, console_url: settings.console_url,
+    wechat_name: settings.wechat_name ?? '', wechat_guide: settings.wechat_guide ?? '',
+  }
+}
+
+function PublicSiteForm({ settings }: { settings: PublicSiteSettings }) {
+  const save = useSavePublicSiteSettings()
+  const iconInput = useRef<HTMLInputElement>(null)
+  const qrInput = useRef<HTMLInputElement>(null)
+  const icon = useSiteImage('icon', settings.icon_file_id)
+  const qr = useSiteImage('wechat_qrcode', settings.wechat_qrcode_file_id)
+  const qrURL = qr.draft ? qr.preview : settings.wechat_qrcode_url
+  const current = siteValues(settings)
+  const { control, register, reset, handleSubmit, formState: { dirtyFields, errors, isSubmitting } } = useForm({
+    resolver: zodResolver(publicSiteSchema),
+    defaultValues: current,
+    values: current,
+    resetOptions: { keepDirtyValues: true },
+  })
+  const fields = useWatch({ control })
+  const textChanges: PublicSiteUpdate = {}
+  for (const key of Object.keys(current) as (keyof typeof current)[]) {
+    const text = fields[key]?.trim()
+    if (dirtyFields[key] && text !== current[key]) textChanges[key] = text
+  }
+  const changed = Boolean(Object.keys(textChanges).length || icon.draft || qr.draft)
 
   return (
     <form
       className="space-y-5 rounded-lg border border-border bg-surface p-4"
       noValidate
-      onSubmit={handleSubmit(async (values) => {
+      onSubmit={handleSubmit(async () => {
         if (!changed) return
-        const update: PublicSiteUpdate = {}
-        if (nameChanged) update.platform_name = values.platform_name
-        if (consoleChanged) update.console_url = values.console_url
+        const update = { ...textChanges }
         try {
-          if (iconDraft?.kind === 'default') update.icon_file_id = ''
-          if (iconDraft?.kind === 'upload') {
-            const uploaded = iconDraft.uploaded ?? await upload.mutateAsync(iconDraft.file)
-            setIconDraft({ ...iconDraft, uploaded })
-            update.icon_file_id = uploaded.fileID
-            update.icon_upload_ticket = uploaded.ticket
+          const brand = await icon.prepare()
+          if (brand) {
+            update.icon_file_id = brand.fileID
+            update.icon_upload_ticket = brand.ticket
+          }
+          const wechat = await qr.prepare()
+          if (wechat) {
+            update.wechat_qrcode_file_id = wechat.fileID
+            update.wechat_qrcode_upload_ticket = wechat.ticket
           }
           const saved = await save.mutateAsync(update)
-          reset({ platform_name: saved.platform_name, console_url: saved.console_url })
-          setIconDraft(null)
+          reset(siteValues(saved))
+          icon.reset()
+          qr.reset()
         } catch (error) {
-          // 保存失败后保留候选图片。凭证失效时，下次保存会重新上传。
-          if (error instanceof ApiError && error.code === 409 && update.icon_upload_ticket && iconDraft?.kind === 'upload') {
-            setIconDraft({ ...iconDraft, uploaded: undefined })
+          if (error instanceof ApiError && error.code === 409) {
+            icon.expire()
+            qr.expire()
           }
         }
       })}
@@ -103,35 +143,33 @@ function PublicSiteForm({ settings }: { settings: PublicSiteSettings }) {
         <p className="text-sm font-medium text-fg">平台图标</p>
         <div className="flex flex-wrap items-center gap-2">
           <img
-            src={preview ?? (iconDraft?.kind === 'default' ? brandMark : settings.icon_url || brandMark)}
+            src={icon.preview ?? (icon.draft?.kind === 'default' ? brandMark : settings.icon_url || brandMark)}
             alt="平台图标"
             width={52}
             height={52}
             className="size-13 shrink-0 rounded-lg border border-border bg-raised p-2 object-contain"
           />
           <input
-            ref={fileInput}
+            ref={iconInput}
             type="file"
             accept="image/png"
             className="sr-only"
             tabIndex={-1}
             aria-label="选择 PNG 图标"
-            onChange={chooseIcon}
+            onChange={icon.choose}
             disabled={isSubmitting}
           />
           <Button
             type="button"
             variant="outline"
-            onClick={() => fileInput.current?.click()}
+            onClick={() => iconInput.current?.click()}
             disabled={isSubmitting}
           >
             上传图标
           </Button>
-          {iconDraft?.kind !== 'default' && (settings.icon_file_id || preview) ? (
+          {icon.draft?.kind !== 'default' && (settings.icon_file_id || icon.preview) ? (
             <Button type="button" variant="ghost" disabled={isSubmitting} onClick={() => {
-              setIconDraft(settings.icon_file_id ? { kind: 'default' } : null)
-              setFileError('')
-              upload.reset()
+              icon.clear()
               save.reset()
             }}>
               恢复默认
@@ -139,8 +177,8 @@ function PublicSiteForm({ settings }: { settings: PublicSiteSettings }) {
           ) : null}
         </div>
         <p className="text-xs text-muted">建议使用不超过 512 KB 的方形 PNG。保存后将用于公开站和管理端。</p>
-        <FieldError message={fileError} />
-        {upload.isError ? <ErrorBanner title="图标上传失败" error={upload.error} /> : null}
+        <FieldError message={icon.error} />
+        {icon.upload.isError ? <ErrorBanner title="图标上传失败" error={icon.upload.error} /> : null}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="public-console-url">微信工作台地址</Label>
@@ -159,10 +197,44 @@ function PublicSiteForm({ settings }: { settings: PublicSiteSettings }) {
         </p>
         <FieldError message={errors.console_url?.message} />
       </div>
+      <section className="space-y-3 border-t border-border pt-4" aria-labelledby="wechat-title">
+        <div>
+          <h2 id="wechat-title" className="text-sm font-semibold">微信公众号</h2>
+          <p className="mt-1 text-xs text-muted">保存二维码后，官网页脚、联系我们和工作台左下角将显示关注入口。清除后隐藏。</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="wechat-name">公众号名称</Label>
+          <Input id="wechat-name" placeholder="微信公众号" disabled={isSubmitting}
+            aria-invalid={Boolean(errors.wechat_name)} {...register('wechat_name')} />
+          <FieldError message={errors.wechat_name?.message} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="wechat-guide">关注引导语</Label>
+          <Input id="wechat-guide" placeholder="微信扫码关注公众号" disabled={isSubmitting}
+            aria-invalid={Boolean(errors.wechat_guide)} {...register('wechat_guide')} />
+          <FieldError message={errors.wechat_guide?.message} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {qrURL && <img src={qrURL} alt="公众号二维码" width={112} height={112} className="size-28 rounded-lg border border-border object-contain" />}
+          <input ref={qrInput} type="file" accept="image/png,image/jpeg" className="sr-only" tabIndex={-1}
+            aria-label="选择公众号二维码" onChange={qr.choose} disabled={isSubmitting} />
+          <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => qrInput.current?.click()}>
+            {qrURL ? '更换二维码' : '上传二维码'}
+          </Button>
+          {qr.draft?.kind !== 'default' && (settings.wechat_qrcode_file_id || qr.preview) ? (
+            <Button type="button" variant="ghost" disabled={isSubmitting} onClick={() => { qr.clear(); save.reset() }}>
+              清除二维码
+            </Button>
+          ) : null}
+        </div>
+        <p className="text-xs text-muted">请上传公众号后台下载的二维码，支持 PNG、JPEG，大小不超过 512 KB。</p>
+        <FieldError message={qr.error} />
+        {qr.upload.isError ? <ErrorBanner title="二维码上传失败" error={qr.upload.error} /> : null}
+      </section>
       {save.isError ? <ErrorBanner title="官网设置保存失败" error={save.error} /> : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={isSubmitting || !changed}>
-          {upload.isPending ? '上传中…' : save.isPending ? '保存中…' : '保存官网设置'}
+          {icon.upload.isPending || qr.upload.isPending ? '上传中…' : save.isPending ? '保存中…' : '保存官网设置'}
         </Button>
         {save.isSuccess && !changed ? <span role="status" className="text-[13px] text-ok">已保存</span> : null}
       </div>
@@ -241,7 +313,7 @@ export function PublicSitePage() {
   const settings = usePublicSiteSettings()
   return (
     <div>
-      <PageHeader title="官网设置" description="修改公开站的品牌和微信工作台入口。" />
+      <PageHeader title="官网设置" description="管理平台品牌、工作台入口和公众号关注信息。" />
       {settings.isError ? (
         <ErrorBanner title="官网设置加载失败" error={settings.error} onRetry={() => void settings.refetch()} />
       ) : null}

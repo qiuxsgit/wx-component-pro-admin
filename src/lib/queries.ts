@@ -389,10 +389,12 @@ export function useSavePublicSiteSettings() {
   })
 }
 
-export function useUploadPublicSiteIcon() {
+export function useUploadPublicSiteImage(purpose: 'icon' | 'wechat_qrcode') {
   return useMutation({
     mutationFn: async (file: File) => {
-      const token = await apiPost<GFSUploadToken>(`${PUBLIC_SITE_PATH}/upload-token`)
+      const format = file.type === 'image/jpeg' ? 'jpeg' : 'png'
+      const query = purpose === 'icon' ? '' : `?purpose=wechat_qrcode&format=${format}`
+      const token = await apiPost<GFSUploadToken>(`${PUBLIC_SITE_PATH}/upload-token${query}`)
       const fileID = await uploadToGFS(token, file)
       return { fileID, ticket: token.upload_ticket }
     },

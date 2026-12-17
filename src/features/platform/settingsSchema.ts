@@ -9,6 +9,8 @@ const url = z.string().trim().max(255, '地址最多 255 个字符')
 export const publicSiteSchema = z.object({
   platform_name: platformName,
   console_url: url,
+  wechat_name: z.string().trim().refine(value => [...value].length <= 64, '公众号名称最多 64 个字符'),
+  wechat_guide: z.string().trim().refine(value => [...value].length <= 80, '关注引导语最多 80 个字符'),
 })
 
 export function settingLimit(key: string): number | undefined {

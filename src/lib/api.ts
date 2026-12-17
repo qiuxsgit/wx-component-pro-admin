@@ -182,9 +182,9 @@ export async function uploadToGFS(token: Pick<GFSUploadToken, 'gfsHost' | 'polic
     })
     body = await response.text()
   } catch {
-    throw new ApiError(0, '图标上传连接失败或超时，请重试')
+    throw new ApiError(0, '图片上传连接失败或超时，请重试')
   }
-  if (!response.ok) throw new ApiError(0, '图标上传失败，请重试')
+  if (!response.ok) throw new ApiError(0, '图片上传失败，请重试')
 
   // JSON.parse 会舍入大整数。在解析前只给 val 的十进制数字加引号。
   // 先匹配完整的 JSON 字符串，避免误改消息文字里的内容。
@@ -197,7 +197,7 @@ export async function uploadToGFS(token: Pick<GFSUploadToken, 'gfsHost' | 'polic
   try {
     result = JSON.parse(withStringID)
   } catch {
-    throw new ApiError(0, '图标上传返回了无效响应，请重试')
+    throw new ApiError(0, '图片上传返回了无效响应，请重试')
   }
   if (result?.code !== 0) throw new ApiError(0, '图床拒绝了这次上传，请重试')
 

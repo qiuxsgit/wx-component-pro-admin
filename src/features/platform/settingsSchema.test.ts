@@ -13,9 +13,9 @@ it.each([
 
 it('官网名称去掉两侧空白，并按 Unicode 字符限制长度', () => {
   const platform_name = '🌱'.repeat(60)
-  expect(publicSiteSchema.parse({ platform_name: `  ${platform_name}  `, console_url: '' }).platform_name)
+  expect(publicSiteSchema.parse({ platform_name: `  ${platform_name}  `, console_url: '', wechat_name: '', wechat_guide: '' }).platform_name)
     .toBe(platform_name)
-  expect(publicSiteSchema.safeParse({ platform_name: platform_name + '🌱', console_url: '' }).success)
+  expect(publicSiteSchema.safeParse({ platform_name: platform_name + '🌱', console_url: '', wechat_name: '', wechat_guide: '' }).success)
     .toBe(false)
 })
 

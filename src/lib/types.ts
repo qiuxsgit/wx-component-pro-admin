@@ -564,16 +564,24 @@ export interface SystemSettings {
 }
 
 export interface PublicSite {
+  wechat_name: string
+  wechat_guide: string
+  wechat_qrcode_url: string | null
   console_url: string
   platform_name: string
   icon_url: string | null
 }
 
 export interface PublicSiteSettings extends PublicSite {
+  wechat_qrcode_file_id: string
   icon_file_id: string
 }
 
 export interface PublicSiteUpdate {
+  wechat_name?: string
+  wechat_guide?: string
+  wechat_qrcode_file_id?: string
+  wechat_qrcode_upload_ticket?: string
   console_url?: string
   platform_name?: string
   icon_file_id?: string

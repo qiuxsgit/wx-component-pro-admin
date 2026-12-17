@@ -62,3 +62,49 @@ it.each([
   expect(issued).toBe(uploads)
   expect(direct).toHaveBeenCalledTimes(uploads)
 })
+
+it('同时保存平台图标和公众号二维码，清除二维码时保留其他字段', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = (file: File) => 'blob:' + file.name
+    static revokeObjectURL = vi.fn()
+  })
+  let settings = { platform_name: '', console_url: '', icon_file_id: '', icon_url: null, wechat_qrcode_file_id: '', wechat_name: '', wechat_guide: '' }
+  const updates: unknown[] = []
+  const requests: string[] = []
+  let count = 0
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path.includes('/upload-token')) {
+      requests.push(path)
+      return Response.json({ code: 200, data: {
+        gfsHost: 'https://gfs.example.com', upload_ticket: 'ticket-' + requests.length,
+        policyData: { appId: 'app', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
+      } })
+    }
+    if (path.endsWith('/v1/upload')) return new Response('{"code":0,"data":{"val":900719925474099' + (++count) + '}}')
+    if (init?.method === 'PUT') {
+      const update = JSON.parse(String(init.body))
+      updates.push(update)
+      settings = { ...settings, ...update }
+    }
+    return Response.json({ code: 200, data: settings })
+  }))
+  render(<Providers><PublicSitePage /></Providers>)
+  await user.type(await screen.findByLabelText('公众号名称'), '示例')
+  await user.type(screen.getByLabelText('关注引导语'), '欢迎关注')
+  await user.upload(screen.getByLabelText('选择 PNG 图标'), new File(['icon'], 'icon.png', { type: 'image/png' }))
+  await user.upload(screen.getByLabelText('选择公众号二维码'), new File(['qr'], 'qr.jpg', { type: 'image/jpeg' }))
+  expect(screen.getByAltText('公众号二维码')).toHaveAttribute('src', 'blob:qr.jpg')
+  await user.click(screen.getByRole('button', { name: '保存官网设置' }))
+  expect(await screen.findByText('已保存')).toBeInTheDocument()
+  expect(requests[1]).toContain('purpose=wechat_qrcode&format=jpeg')
+  expect(updates[0]).toEqual({
+    icon_file_id: '9007199254740991', icon_upload_ticket: 'ticket-1',
+    wechat_name: '示例', wechat_guide: '欢迎关注', wechat_qrcode_file_id: '9007199254740992', wechat_qrcode_upload_ticket: 'ticket-2',
+  })
+  await user.click(screen.getByRole('button', { name: '清除二维码' }))
+  await user.click(screen.getByRole('button', { name: '保存官网设置' }))
+  expect(await screen.findByText('已保存')).toBeInTheDocument()
+  expect(updates[1]).toEqual({ wechat_qrcode_file_id: '' })
+})
