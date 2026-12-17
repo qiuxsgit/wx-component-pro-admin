@@ -142,3 +142,20 @@ it('可为公众号对话选择独立角色', async () => {
   await user.selectOptions(role, '对话')
   expect(role).toHaveValue('chat')
 })
+
+it('管理端可以修改共享输出约定，保留操作标识', async () => {
+  const user = userEvent.setup()
+  const saved = vi.fn<(body: unknown) => Response>(() => ok(null))
+  showPage((path, init) => {
+    if (path.endsWith('/output/-80') && init?.method === 'PUT') return saved(JSON.parse(String(init.body)))
+    if (path.endsWith('/output')) return ok({ items: [{ id: '-80', kind: 'output', name: 'output_chat', content: '原配置', references: 1 }] })
+  })
+  await user.click(await screen.findByRole('link', { name: '输出约定' }))
+  await user.click(await screen.findByRole('button', { name: '编辑output_chat' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const content = dialog.getByLabelText('正文')
+  await user.clear(content)
+  await user.type(content, '新的输出')
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(saved).toHaveBeenCalledWith({ name: 'output_chat', content: '新的输出' })
+})

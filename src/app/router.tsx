@@ -174,6 +174,10 @@ export function AppRoutes() {
           <Route path="platform/ai-assets/work" element={<AIAgentAssetPage key="work" kind="work" />} />
           <Route path="platform/ai-assets/rule" element={<AIAgentAssetPage key="rule" kind="rule" />} />
           <Route path="platform/ai-assets/skill" element={<AIAgentAssetPage key="skill" kind="skill" />} />
+          <Route path="platform/ai-assets/common" element={<AIAgentAssetPage key="common" kind="common" />} />
+          <Route path="platform/ai-assets/output" element={<AIAgentAssetPage key="output" kind="output" />} />
+          <Route path="platform/ai-assets/tool" element={<AIAgentAssetPage key="tool" kind="tool" />} />
+          <Route path="platform/ai-assets/scene" element={<AIAgentAssetPage key="scene" kind="scene" />} />
           <Route path="platform/ai-model-prices" element={<AIModelPricesPage />} />
           <Route path="platform/ai-credit-settings" element={<AICreditSettingsPage />} />
           <Route path="platform/ai-usage" element={<AIUsageRecordsPage />} />

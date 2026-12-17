@@ -16,7 +16,11 @@ import type { AIAsset, AIAssetKind } from '@/lib/types'
 
 import { AIConfigDelete } from './AIConfigDelete'
 
-const labels = { persona: '人设', work: '工作内容', rule: '规则', skill: '技能' } satisfies Record<AIAssetKind, string>
+const labels = { persona: '人设', work: '工作内容', rule: '规则', skill: '技能', common: '公共指令', output: '输出约定', tool: '工具说明', scene: '场景补充' } satisfies Record<AIAssetKind, string>
+
+function isShared(kind: AIAssetKind) {
+  return ['common', 'output', 'tool', 'scene'].includes(kind)
+}
 
 function AssetEditor({ kind, item }: { kind: AIAssetKind; item?: AIAsset }) {
   const [open, setOpen] = useState(false)
@@ -38,12 +42,12 @@ function AssetForm({ kind, item, onSaved }: { kind: AIAssetKind; item?: AIAsset;
   }
   return <DialogContent className="w-[34rem]" closeDisabled={save.isPending}>
     <DialogHeader><DialogTitle>{item ? '编辑' : '新增'}{labels[kind]}</DialogTitle>
-      <DialogDescription>{item?.references ? `保存后，引用此配置的 ${item.references} 个 Agent 会在下一次任务中读取新内容。` : 'Agent 可引用此配置。'}</DialogDescription></DialogHeader>
+      <DialogDescription>{item?.references ? `保存后，引用此配置的 ${item.references} 个 Agent 会在下一次任务中读取新内容。` : isShared(kind) ? '保存后，新任务将按操作读取当前正文。' : 'Agent 可引用此配置。'}</DialogDescription></DialogHeader>
     <form className="flex min-h-0 flex-col" onSubmit={submit}>
       <DialogBody className="space-y-3">
         {save.isError && <ErrorBanner title={`保存${labels[kind]}失败`} error={save.error} />}
         <div className="space-y-1"><Label htmlFor={id + 'name'}>名称</Label>
-          <Input id={id + 'name'} value={name} maxLength={40} required onChange={event => setName(event.target.value)} /></div>
+          <Input id={id + 'name'} value={name} readOnly={isShared(kind)} maxLength={40} required onChange={event => setName(event.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor={id + 'content'}>正文</Label>
           <textarea id={id + 'content'} className="min-h-36 w-full resize-y rounded-md border border-border-strong bg-bg px-3 py-2 text-sm text-fg"
             value={content} maxLength={4000} required onChange={event => setContent(event.target.value)} /></div>
@@ -64,16 +68,17 @@ export function AIAgentAssetPage({ kind }: { kind: AIAssetKind }) {
   const query = useAIAssets(kind)
   const items = query.data?.items ?? []
   return <>
-    <PageHeader title={labels[kind]} actions={<AssetEditor kind={kind} />} />
+    <PageHeader title={labels[kind]} actions={!isShared(kind) && <AssetEditor kind={kind} />} />
     {query.isPending && <Skeleton className="h-36" />}
     {query.isError && <ErrorBanner title={`加载${labels[kind]}失败`} error={query.error} onRetry={() => void query.refetch()} />}
     {query.data && (items.length === 0 ? <EmptyState title={`暂无${labels[kind]}`} /> : <Card className="overflow-hidden">
-      <Table><TableHeader><TableRow><TableHead>名称</TableHead><TableHead>内容摘要</TableHead>
+      <Table><TableHeader><TableRow><TableHead>序号</TableHead><TableHead>名称</TableHead><TableHead>内容摘要</TableHead>
         <TableHead>引用 Agent</TableHead><TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
-        <TableBody>{items.map(item => <TableRow key={item.id}>
+        <TableBody>{items.map((item, index) => <TableRow key={item.id}>
+          <TableCell>{index + 1}</TableCell>
           <TableCell className="font-medium">{item.name}</TableCell><TableCell className="max-w-96 truncate">{item.content}</TableCell>
           <TableCell>{item.references}</TableCell><TableCell><div className="flex justify-end gap-1"><AssetEditor kind={kind} item={item} />
-            {item.references === 0 && <DeleteAsset item={item} />}</div></TableCell>
+            {!isShared(kind) && item.references === 0 && <DeleteAsset item={item} />}</div></TableCell>
         </TableRow>)}</TableBody>
       </Table></Card>)}
   </>

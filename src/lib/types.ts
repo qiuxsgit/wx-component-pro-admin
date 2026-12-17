@@ -612,7 +612,7 @@ export interface SmsProvidersUpdate {
   }[]
 }
 
-export type AIAssetKind = 'persona' | 'work' | 'rule' | 'skill'
+export type AIAssetKind = 'persona' | 'work' | 'rule' | 'skill' | 'common' | 'output' | 'tool' | 'scene'
 export type AIAgentRole = 'chat' | 'write' | 'format' | 'continue' | 'review'
 
 export interface AIAsset {
