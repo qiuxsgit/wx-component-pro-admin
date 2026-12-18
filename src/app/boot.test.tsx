@@ -377,6 +377,46 @@ describe('小程序设置页签', () => {
   })
 })
 
+describe('侧栏分组', () => {
+  it('首页只显示看板和分组，展开新分组时收起上一组', async () => {
+    const user = userEvent.setup()
+    stubApi({ '/setup/status': { initialized: true }, '/auth/me': { username: 'ops', role: 'admin' } })
+    renderAt('/')
+
+    const sidebar = within(await screen.findByRole('complementary'))
+    expect(sidebar.getByRole('link', { name: '数据看板' })).toHaveAttribute('aria-current', 'page')
+    expect(sidebar.getAllByRole('button', { expanded: false })).toHaveLength(5)
+    const wechat = sidebar.getByRole('button', { name: '微信服务' })
+    await user.click(wechat)
+    expect(sidebar.getByRole('link', { name: '回调流水' })).toBeVisible()
+    const billing = sidebar.getByRole('button', { name: 'AI 用量与计费' })
+    await user.click(billing)
+    expect(wechat).toHaveAttribute('aria-expanded', 'false')
+    expect(sidebar.queryByRole('link', { name: '回调流水' })).not.toBeInTheDocument()
+    for (const name of ['消耗记录', '成本分析', '模型定价', '计费设置']) {
+      expect(sidebar.getByRole('link', { name })).toBeVisible()
+    }
+    await user.click(billing)
+    expect(billing).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('直接进入提示词分类时展开 AI 配置，侧栏只有一个提示词入口', async () => {
+    stubApi({
+      '/setup/status': { initialized: true }, '/auth/me': { username: 'ops', role: 'admin' },
+      '/platform/ai-assets/scene': { items: [] },
+    })
+    renderAt('/platform/ai-assets/scene')
+
+    const sidebar = within(await screen.findByRole('complementary'))
+    expect(sidebar.getByRole('button', { name: 'AI 配置' })).toHaveAttribute('aria-expanded', 'true')
+    expect(sidebar.getByRole('link', { name: '提示词库' })).toHaveAttribute('aria-current', 'page')
+    expect(sidebar.queryByRole('link', { name: '场景补充' })).not.toBeInTheDocument()
+    const tabs = within(await screen.findByRole('navigation', { name: '提示词分类' }))
+    expect(tabs.getAllByRole('link')).toHaveLength(8)
+    expect(tabs.getByRole('link', { name: '场景补充' })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
 describe('客户管理入口', () => {
   it.each([
     ['/customers/accounts', '客户账号', '客户账号'],
@@ -431,6 +471,7 @@ describe('平台设置入口', () => {
   }
 
   it.each([
+    ['/platform/mcp-tokens', 'MCP 令牌'],
     ['/platform/settings', '系统设置'],
     ['/platform/public-site', '官网设置'],
   ])('进入 %s 时选中平台设置下的所属菜单', async (path, title) => {
@@ -439,6 +480,7 @@ describe('平台设置入口', () => {
       '/auth/me': { username: 'ops', role: 'admin' },
       '/authorizers': { items: [] },
       '/platform/system-settings': { items: [] },
+      '/platform/mcp-tokens': { items: [] },
       '/platform/public-site': { console_url: '', platform_name: '', icon_url: null, icon_file_id: '' },
     })
 
@@ -447,6 +489,7 @@ describe('平台设置入口', () => {
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
     const navigation = screen.getByRole('navigation', { name: '平台设置' })
     expect(navigation).toBeVisible()
+    expect(within(navigation).queryByRole('link', { name: '平台管理员' })).not.toBeInTheDocument()
     expect(within(navigation).getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
   })
 

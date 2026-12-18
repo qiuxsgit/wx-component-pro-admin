@@ -1,7 +1,7 @@
-import { Bot, Boxes, Building2, ChartLine, Cpu, FileText, Globe, KeyRound, LayoutDashboard, ListOrdered, Logs, LogOut, MessageSquare, Monitor, Moon, Radio, ScanSearch, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, Sun, UserRound, Users, Wallet } from 'lucide-react'
+import { Bot, ChevronRight, LayoutDashboard, LogOut, MessagesSquare, Monitor, Moon, Settings, Sun, Users, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { Link, matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import brandMark from '@/app/brand-mark.svg?no-inline'
 import { Button } from '@/components/ui/button'
@@ -17,56 +17,78 @@ const themeOptions = [
   { value: 'dark', label: '暗色', icon: Moon },
 ] as const
 
-const navigation = [
-  { label: '客户管理', links: [
-    { to: '/customers/accounts', label: '客户账号', icon: Users },
-    { to: '/customers/tenants', label: '工作空间', icon: Building2 },
+type MenuLink = { to: string; label: string; match?: string; ownerOnly?: boolean }
+type MenuGroup = { label: string; icon: LucideIcon; links: MenuLink[] }
+
+const navigation: MenuGroup[] = [
+  { label: '客户管理', icon: Users, links: [
+    { to: '/customers/accounts', label: '客户账号' },
+    { to: '/customers/tenants', label: '工作空间' },
   ] },
-  { label: '平台运维', links: [
-    { to: '/platform/templates', label: '代码模板库', icon: Boxes },
-    { to: '/platform/callback-events', label: '回调流水', icon: Radio },
-    { to: '/platform/token-audit', label: '令牌流水', icon: KeyRound },
-    { to: '/platform/reconcile', label: '对账', icon: ScanSearch },
+  { label: '微信服务', icon: MessagesSquare, links: [
+    { to: '/platform/templates', label: '代码模板库' },
+    { to: '/platform/reconcile', label: '授权对账' },
+    { to: '/platform/callback-events', label: '回调流水' },
+    { to: '/platform/token-audit', label: '令牌流水' },
   ] },
-  { label: 'AI 管理', links: [
-    { to: '/platform/ai-providers', label: '提供商', icon: Cpu },
-    { to: '/platform/ai-agent', label: 'Agents', icon: Bot },
-    { to: '/platform/ai-assets/persona', label: '人设', icon: UserRound },
-    { to: '/platform/ai-assets/work', label: '工作内容', icon: FileText },
-    { to: '/platform/ai-assets/rule', label: '规则', icon: ScrollText },
-    { to: '/platform/ai-assets/skill', label: '技能', icon: Sparkles },
-    { to: '/platform/ai-assets/common', label: '公共指令', icon: ScrollText },
-    { to: '/platform/ai-assets/output', label: '输出约定', icon: FileText },
-    { to: '/platform/ai-assets/tool', label: '工具说明', icon: Boxes },
-    { to: '/platform/ai-assets/scene', label: '场景补充', icon: MessageSquare },
-    { to: '/platform/ai-usage', label: '消耗记录', icon: Logs },
-    { to: '/platform/ai-cost-analysis', label: '成本分析', icon: ChartLine },
+  { label: 'AI 配置', icon: Bot, links: [
+    { to: '/platform/ai-agent', label: 'Agents' },
+    { to: '/platform/ai-assets/persona', label: '提示词库', match: '/platform/ai-assets' },
+    { to: '/platform/ai-providers', label: '模型提供商' },
   ] },
-  { label: '平台设置', links: [
-    { to: '/platform/settings', label: '系统设置', icon: SlidersHorizontal },
-    { to: '/platform/mcp-tokens', label: 'Agent MCP', icon: KeyRound },
-    { to: '/platform/ai-model-prices', label: 'AI 模型定价', icon: ListOrdered },
-    { to: '/platform/ai-credit-settings', label: 'AI 计费', icon: Wallet },
-    { to: '/platform/sms-providers', label: '短信供应商', icon: MessageSquare },
-    { to: '/platform/public-site', label: '官网设置', icon: Globe },
+  { label: 'AI 用量与计费', icon: Wallet, links: [
+    { to: '/platform/ai-usage', label: '消耗记录' },
+    { to: '/platform/ai-cost-analysis', label: '成本分析' },
+    { to: '/platform/ai-model-prices', label: '模型定价' },
+    { to: '/platform/ai-credit-settings', label: '计费设置' },
+  ] },
+  { label: '平台设置', icon: Settings, links: [
+    { to: '/platform/settings', label: '系统设置' },
+    { to: '/platform/public-site', label: '官网设置' },
+    { to: '/platform/sms-providers', label: '短信供应商' },
+    { to: '/platform/mcp-tokens', label: 'MCP 令牌' },
+    { to: '/platform/admin-users', label: '平台管理员', ownerOnly: true },
   ] },
 ]
 
-const adminLink = { to: '/platform/admin-users', label: '平台管理员', icon: ShieldCheck }
+const rowClass = 'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium hover:bg-raised hover:text-fg'
 
-function RailLink({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
-  return (
-    <NavLink
-      to={to}
-      className={({ isActive }) => cn(
-        'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px]',
-        isActive ? 'bg-raised font-semibold text-fg' : 'text-muted hover:bg-raised/60 hover:text-fg',
-      )}
-    >
-      <Icon className="size-4 shrink-0" aria-hidden />
-      {label}
-    </NavLink>
-  )
+function MenuGroups({ page, role }: { page?: MenuLink; role: AdminRole }) {
+  const active = page && navigation.find(group => group.links.includes(page))
+  const [open, setOpen] = useState(active)
+
+  return navigation.map(group => {
+    const { icon: Icon, label, links } = group
+    const expanded = open === group
+    return (
+      <nav key={label} aria-label={label}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setOpen(expanded ? undefined : group)}
+          className={cn(rowClass, active === group || expanded ? 'text-fg' : 'text-muted')}
+        >
+          <Icon className="size-4" aria-hidden />
+          {label}
+          <ChevronRight className={cn('ml-auto size-3.5 transition-transform', expanded && 'rotate-90')} aria-hidden />
+        </button>
+        {expanded && (
+          <div className="my-1 ml-[1.125rem] space-y-0.5 border-l border-border pl-2">
+            {links.filter(link => !link.ownerOnly || role === 'owner').map(link => (
+              <Link
+                key={link.to}
+                to={link.to}
+                aria-current={page === link ? 'page' : undefined}
+                className="block rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:bg-raised/60 hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:font-semibold aria-[current=page]:text-fg"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </div>
+        )}
+      </nav>
+    )
+  })
 }
 
 export function AppShell({ username, role, brandName, brandIcon, onBrandIconError, theme, onThemeChange, children }: {
@@ -82,8 +104,8 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const logout = useLogout()
-  const page = [...navigation.flatMap((group) => group.links), adminLink]
-    .find(({ to }) => pathname === to || pathname.startsWith(to + '/'))
+  const page = navigation.flatMap(group => group.links)
+    .find(link => (!link.ownerOnly || role === 'owner') && matchPath({ path: link.match ?? link.to, end: false }, pathname))
 
   return (
     <div className="flex min-h-dvh min-w-[64rem] bg-bg">
@@ -100,17 +122,14 @@ export function AppShell({ username, role, brandName, brandIcon, onBrandIconErro
           <span className="min-w-0 truncate text-[13px] font-semibold text-fg" title={brandName}>{brandName}</span>
         </NavLink>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2.5 py-3">
-          <nav aria-label="首页">
-            <RailLink to="/" icon={LayoutDashboard} label="数据看板" />
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
+          <nav aria-label="首页" className="mb-2 border-b border-border pb-2">
+            <NavLink to="/" className={cn(rowClass, 'text-muted aria-[current=page]:bg-raised aria-[current=page]:text-fg')}>
+              <LayoutDashboard className="size-4" aria-hidden />
+              数据看板
+            </NavLink>
           </nav>
-          {navigation.map(({ label, links }) => (
-            <nav key={label} aria-label={label} className="space-y-0.5">
-              <div className="px-2.5 pb-0.5 text-xs font-semibold text-muted">{label}</div>
-              {links.map((link) => <RailLink key={link.to} {...link} />)}
-              {label === '平台设置' && role === 'owner' ? <RailLink {...adminLink} /> : null}
-            </nav>
-          ))}
+          <MenuGroups key={pathname} page={page} role={role} />
         </div>
 
         <div className="flex shrink-0 items-center gap-1 border-t border-border px-2 py-2.5">

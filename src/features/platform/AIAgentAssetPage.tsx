@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
+import { NavLink } from 'react-router-dom'
 
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -68,7 +69,18 @@ export function AIAgentAssetPage({ kind }: { kind: AIAssetKind }) {
   const query = useAIAssets(kind)
   const items = query.data?.items ?? []
   return <>
-    <PageHeader title={labels[kind]} actions={!isShared(kind) && <AssetEditor kind={kind} />} />
+    <PageHeader title={<span className="inline-flex h-8 items-center">提示词库</span>} actions={!isShared(kind) && <AssetEditor kind={kind} />} />
+    <nav aria-label="提示词分类" className="mb-5 flex gap-1 border-b border-border">
+      {Object.entries(labels).map(([key, label]) => (
+        <NavLink
+          key={key}
+          to={`/platform/ai-assets/${key}`}
+          className="-mb-px border-b-2 border-transparent px-3 py-2 text-[13px] font-medium text-muted hover:text-fg aria-[current=page]:border-accent aria-[current=page]:text-fg"
+        >
+          {label}
+        </NavLink>
+      ))}
+    </nav>
     {query.isPending && <Skeleton className="h-36" />}
     {query.isError && <ErrorBanner title={`加载${labels[kind]}失败`} error={query.error} onRetry={() => void query.refetch()} />}
     {query.data && (items.length === 0 ? <EmptyState title={`暂无${labels[kind]}`} /> : <Card className="overflow-hidden">

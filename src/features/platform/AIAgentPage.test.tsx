@@ -150,6 +150,7 @@ it('管理端可以修改共享输出约定，保留操作标识', async () => {
     if (path.endsWith('/output/-80') && init?.method === 'PUT') return saved(JSON.parse(String(init.body)))
     if (path.endsWith('/output')) return ok({ items: [{ id: '-80', kind: 'output', name: 'output_chat', content: '原配置', references: 1 }] })
   })
+  await user.click(await screen.findByRole('link', { name: '提示词库' }))
   await user.click(await screen.findByRole('link', { name: '输出约定' }))
   await user.click(await screen.findByRole('button', { name: '编辑output_chat' }))
   const dialog = within(screen.getByRole('dialog'))

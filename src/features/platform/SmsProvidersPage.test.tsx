@@ -47,7 +47,8 @@ it('从平台导航保存新 Secret，省略沿用的 ID 并清空本地凭据',
   const user = userEvent.setup()
   const put = renderSettings()
 
-  await user.click(await screen.findByRole('link', { name: '短信供应商' }))
+  await user.click(await screen.findByRole('button', { name: '平台设置' }))
+  await user.click(screen.getByRole('link', { name: '短信供应商' }))
   expect(await screen.findByRole('heading', { name: '短信供应商' })).toBeInTheDocument()
   const id = await screen.findByLabelText('AccessKey ID')
   const secret = screen.getByLabelText('AccessKey Secret')
@@ -80,7 +81,8 @@ it('按编辑后的轮换顺序提交，并保留失败信息供重试', async (
     message: '写入失败，请重试',
   }))
 
-  await user.click(await screen.findByRole('link', { name: '短信供应商' }))
+  await user.click(await screen.findByRole('button', { name: '平台设置' }))
+  await user.click(screen.getByRole('link', { name: '短信供应商' }))
   const provider = await screen.findByRole('group', { name: 'another' })
   await user.click(within(provider).getByRole('button', { name: '上移' }))
   await user.click(screen.getByRole('button', { name: '保存设置' }))

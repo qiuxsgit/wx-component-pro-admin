@@ -18,9 +18,9 @@ import { useCreateMCPToken, useMCPTokens, useRevokeMCPToken } from '@/lib/querie
 import type { MCPPermission, MCPToken } from '@/lib/types'
 
 const permissions: { bit: MCPPermission; label: string }[] = [
-  { bit: 1, label: '读取配置' },
-  { bit: 2, label: '写入配置' },
-  { bit: 4, label: '删除未引用资源' },
+  { bit: 1, label: '读取 Agent 配置' },
+  { bit: 2, label: '写入 Agent 配置' },
+  { bit: 4, label: '删除未引用的提示词' },
 ]
 const states = {
   active: { tone: 'ok', label: '有效' },
@@ -70,7 +70,11 @@ export function MCPTokenPage() {
 
   const items = query.data?.items ?? []
   return <>
-    <PageHeader title="Agent MCP" actions={<Button onClick={() => open({ kind: 'issue' })}><KeyRound />签发令牌</Button>} />
+    <PageHeader
+      title="MCP 令牌"
+      description="用于访问平台 MCP。当前仅支持 Agent 配置与提示词管理，以及查询模型和提供商。"
+      actions={<Button onClick={() => open({ kind: 'issue' })}><KeyRound />签发令牌</Button>}
+    />
     {query.isPending && <Skeleton className="h-32" />}
     {query.isError && <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />}
     {query.data && (items.length === 0 ? <EmptyState title="暂无 MCP 令牌" /> : <Table>

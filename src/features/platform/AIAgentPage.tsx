@@ -94,7 +94,7 @@ function AgentForm({ item, roles, selectedRole, onSaved }: {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <p className="text-sm text-muted">公共指令、输出约定、工具说明和场景补充按操作自动引用，可在 AI 管理中分别编辑。</p>
+            <p className="text-sm text-muted">公共指令、输出约定、工具说明和场景补充按操作自动引用，可在「AI 配置」下的「提示词库」中分别编辑。</p>
             <AssetSelection label="规则" items={rules.data?.items ?? []} selected={input.rule_ids} onChange={ids => setInput({ ...input, rule_ids: ids })} />
             <AssetSelection label="技能（至少一项）" items={skills.data?.items ?? []} selected={input.skill_ids} onChange={ids => setInput({ ...input, skill_ids: ids })} />
           </div>
