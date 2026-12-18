@@ -14,6 +14,9 @@ import type {
   AICreditSettings,
   AICreditStageUsage,
   AIModel,
+  AIModelAccess,
+  AIModelAccessDetail,
+  AIModelAccessFilter,
   AIModelBillingInput,
   AIPriceInput,
   AIPriceVersion,
@@ -1081,6 +1084,25 @@ export function useSaveAICreditSettings() {
     mutationFn: (settings: AICreditSettings) => apiPut<null>(AI_CREDIT_SETTINGS, settings),
     onSuccess: (_, settings) => qc.setQueryData(qk.aiCreditSettings, settings),
     onSettled: () => qc.invalidateQueries({ queryKey: qk.aiCreditSettings }),
+  })
+}
+
+const accessPath = '/platform/ai-model-access'
+
+export function useAIModelAccess(filter: AIModelAccessFilter, limit: number, offset: number) {
+  return useQuery({
+    queryKey: [accessPath, filter, limit, offset],
+    queryFn: ({ signal }) => apiGet<{ items: AIModelAccess[]; total: number }>(
+      accessPath + toQuery({ ...filter, limit, offset }), { signal }),
+  })
+}
+
+export function useAIModelAccessDetail(id: string) {
+  return useQuery({
+    queryKey: [accessPath, id],
+    queryFn: ({ signal }) => apiGet<AIModelAccessDetail>(accessPath + '/' + encodeURIComponent(id), { signal }),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   })
 }
 

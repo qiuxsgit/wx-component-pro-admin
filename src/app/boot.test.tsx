@@ -393,7 +393,7 @@ describe('侧栏分组', () => {
     await user.click(billing)
     expect(wechat).toHaveAttribute('aria-expanded', 'false')
     expect(sidebar.queryByRole('link', { name: '回调流水' })).not.toBeInTheDocument()
-    for (const name of ['消耗记录', '成本分析', '模型定价', '计费设置']) {
+    for (const name of ['消耗记录', '模型访问记录', '成本分析', '模型定价', '计费设置']) {
       expect(sidebar.getByRole('link', { name })).toBeVisible()
     }
     await user.click(billing)

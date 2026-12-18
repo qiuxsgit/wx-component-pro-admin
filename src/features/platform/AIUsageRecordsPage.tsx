@@ -16,16 +16,11 @@ import type { AIPriceRates, AIUsageRecord } from '@/lib/types'
 
 import { AIUsageFilters } from './AIUsageFilters'
 import { AIUsageTokens } from './AIUsageTokens'
-import { costLabel, countLabel, initialAIUsageFilter, usageSources } from './aiUsage'
+import { costLabel, countLabel, initialAIUsageFilter, operationLabels, usageSources } from './aiUsage'
 
 const pageSize = 20
 const columns = ['序号', '时间', '工作空间 / 用户', '操作 / Agent', '模型', '用量（Token）', '模型成本', '结算状态', '操作']
 const recordTime = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Shanghai' })
-
-const operationLabels: Record<string, string> = {
-  chat: '对话', write: '写文案', continue: '续写', format: '排版', review: '审稿', draft: '生成草稿', compose: 'AI 成稿',
-  generate_cover: '生成封面', generate_image: '生成配图',
-}
 
 const settlement: Record<AIUsageRecord['state'], { label: string; tone: Tone }> = {
   disabled: { label: '计费关闭', tone: 'idle' },

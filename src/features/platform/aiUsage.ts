@@ -45,3 +45,8 @@ export function meanTokens(value: string | null, calls: number): string | null {
   const divisor = BigInt(calls)
   return ((BigInt(value) + divisor / 2n) / divisor).toString()
 }
+
+export const operationLabels: Record<string, string> = {
+  chat: '对话', write: '写文案', continue: '续写', format: '排版', review: '审稿', draft: '生成草稿', compose: 'AI 成稿',
+  generate_cover: '生成封面', generate_image: '生成配图', query_image: '查询生图任务',
+}

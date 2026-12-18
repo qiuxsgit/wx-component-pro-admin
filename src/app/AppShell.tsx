@@ -37,6 +37,7 @@ const navigation: MenuGroup[] = [
     { to: '/platform/ai-providers', label: '模型提供商' },
   ] },
   { label: 'AI 用量与计费', icon: Wallet, links: [
+    { to: '/platform/ai-model-access', label: '模型访问记录' },
     { to: '/platform/ai-usage', label: '消耗记录' },
     { to: '/platform/ai-cost-analysis', label: '成本分析' },
     { to: '/platform/ai-model-prices', label: '模型定价' },

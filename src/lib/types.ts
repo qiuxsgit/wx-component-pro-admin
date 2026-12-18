@@ -765,6 +765,39 @@ export interface AIUsageFilter extends AIUsageRange {
   source?: AIUsageSource
 }
 
+export interface AIModelAccessFilter extends AIUsageRange {
+  workspace_id?: string
+  user_id?: string
+  model?: string
+  state?: string
+  request?: string
+}
+
+export interface AIModelAccess extends Omit<AIUsageIdentity, 'agent_id'> {
+  id: string
+  appid: string
+  operation: string
+  model: string
+  provider_name: string
+  run_key: string
+  round_no: number
+  request_id: string
+  client_request_id: string
+  started_at: string
+  duration_ms: number
+  method: string
+  http_status: number
+  state: 'success' | 'failed' | 'timeout' | 'canceled'
+  truncated: boolean
+}
+
+export interface AIModelAccessDetail {
+  endpoint: string
+  request_body?: string
+  response_body?: string
+  failure?: string
+}
+
 export interface AIUsageOption {
   id: string
   name: string
