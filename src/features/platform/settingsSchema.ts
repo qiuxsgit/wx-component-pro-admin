@@ -30,6 +30,13 @@ export function systemSettingSchema(key: string) {
     value = platformName
   } else if (key === 'gfs_url') {
     value = url
+  } else if (key === 'toapis_callback_url') {
+    value = value.refine((input) => {
+      if (!input) return true
+      const parsed = URL.parse(input)
+      return parsed?.protocol === 'https:' && parsed.username === '' && parsed.password === '' &&
+        !parsed.hostname.includes('*') && !/[#\s\\]/.test(input) && [...input].length <= 1024
+    }, '请输入有效的 ToAPIs HTTPS 回调地址，最多 1024 个字符')
   } else if (key === 'platform_base_url') {
     value = url.refine((input) => {
       if (input === '') return true

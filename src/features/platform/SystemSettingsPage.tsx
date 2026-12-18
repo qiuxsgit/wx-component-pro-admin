@@ -28,7 +28,8 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   gfs_app_id: { label: 'GFS 应用 ID', help: '填写 GFS 应用分配的 ID。' },
   gfs_app_secret: { label: 'GFS 应用密钥', help: secretHelp },
   gfs_public_read_secret: { label: 'GFS 公开读密钥', help: secretHelp },
-  platform_base_url: { label: '平台对外访问地址', help: '填写管理端对外访问地址，包含协议和非默认端口。管理端 MCP 用它校验请求来源，留空将停用该入口。ToAPIs 回调仅支持 HTTPS，使用 HTTP 时由运维任务查询结果。' },
+  platform_base_url: { label: '平台对外访问地址', help: '填写管理端对外访问地址，包含协议和非默认端口。管理端 MCP 用它校验请求来源，留空将停用该入口。' },
+  toapis_callback_url: { label: 'ToAPIs 回调地址', help: '填写完整的 HTTPS 回调地址，协议、域名和端口须与 ToAPIs Token 的默认回调地址一致。留空时使用平台 HTTPS 地址加 /callback/toapis。' },
 }
 
 function SettingEditor({ item, onStart, onSaved }: {
@@ -82,7 +83,7 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
           <Label htmlFor="system-setting-value">配置值</Label>
           <Input
             id="system-setting-value"
-            type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key === 'gfs_url' || item.key === 'platform_base_url' ? 'url' : 'text'}
+            type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key.endsWith('_url') ? 'url' : 'text'}
             min={limit !== undefined ? 0 : undefined}
             max={limit}
             autoComplete={item.secret ? 'new-password' : 'off'}

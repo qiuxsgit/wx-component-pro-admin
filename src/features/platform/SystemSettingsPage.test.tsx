@@ -30,13 +30,16 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
     const data = path.endsWith('/setup/status') ? { initialized: true }
       : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
       : path.endsWith('/authorizers') ? { items: [] }
-      : { items: [stored, secret, { key: 'platform_base_url', value: '', remark: '', configured: false, secret: false }] }
+      : { items: [stored, secret, ...['platform_base_url', 'toapis_callback_url'].map(key => ({
+          key, value: '', remark: '', configured: false, secret: false,
+        }))] }
     return Response.json({ code: 200, data })
   }))
 
   window.history.pushState({}, '', '/platform/settings')
   render(<Providers><AppRoutes /></Providers>)
   await user.click(await screen.findByRole('button', { name: '编辑默认租户额度' }))
+  expect(screen.getByText('ToAPIs 回调地址')).toBeInTheDocument()
   const dialog = within(screen.getByRole('dialog'))
   const value = dialog.getByLabelText('配置值')
   const remark = dialog.getByLabelText('备注')
