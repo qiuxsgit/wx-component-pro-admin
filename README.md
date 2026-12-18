@@ -80,7 +80,7 @@ location ~ ^/api/admin/v1/authorizers/[^/]+/categories/file$ {
 }
 location /api/admin/v1/ { proxy_pass http://127.0.0.1:8080; }
 location = /api/public/v1/site { proxy_pass http://127.0.0.1:8080; }
-# 服务端需配置 MCP_PUBLIC_ORIGIN（例如 https://wxcp.example.com）。
+# 在「平台设置 → 系统设置」中填写平台对外访问地址（例如 https://wxcp.example.com）。
 location = /mcp {
     proxy_set_header Host $http_host;
     proxy_pass http://127.0.0.1:8080;

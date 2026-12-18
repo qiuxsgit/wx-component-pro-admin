@@ -28,7 +28,7 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   gfs_app_id: { label: 'GFS 应用 ID', help: '填写 GFS 应用分配的 ID。' },
   gfs_app_secret: { label: 'GFS 应用密钥', help: secretHelp },
   gfs_public_read_secret: { label: 'GFS 公开读密钥', help: secretHelp },
-  platform_base_url: { label: '平台对外访问地址', help: '可配置 HTTP 或 HTTPS。ToAPIs 回调只认 HTTPS，HTTP 地址会通过运维查询补偿。最终以服务端校验为准。' },
+  platform_base_url: { label: '平台对外访问地址', help: '填写管理端对外访问地址，包含协议和非默认端口。管理端 MCP 用它校验请求来源，留空将停用该入口。ToAPIs 回调仅支持 HTTPS，使用 HTTP 时由运维任务查询结果。' },
 }
 
 function SettingEditor({ item, onStart, onSaved }: {

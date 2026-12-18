@@ -30,7 +30,7 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
     const data = path.endsWith('/setup/status') ? { initialized: true }
       : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
       : path.endsWith('/authorizers') ? { items: [] }
-      : { items: [stored, secret] }
+      : { items: [stored, secret, { key: 'platform_base_url', value: '', remark: '', configured: false, secret: false }] }
     return Response.json({ code: 200, data })
   }))
 
@@ -63,4 +63,6 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   await user.type(secretDialog.getByLabelText('备注'), '新备注')
   await user.click(secretDialog.getByRole('button', { name: '保存' }))
   expect(await screen.findByText('已保存GFS 应用密钥')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '编辑平台对外访问地址' }))
+  expect(within(screen.getByRole('dialog')).getByLabelText('配置值')).toHaveAccessibleDescription(/管理端 MCP/)
 })

@@ -91,6 +91,7 @@ it('同时保存平台图标和公众号二维码，清除二维码时保留其�
     return Response.json({ code: 200, data: settings })
   }))
   render(<Providers><PublicSitePage /></Providers>)
+  expect(await screen.findByLabelText('微信工作台地址')).toHaveAccessibleDescription(/个人 MCP/)
   await user.type(await screen.findByLabelText('公众号名称'), '示例')
   await user.type(screen.getByLabelText('关注引导语'), '欢迎关注')
   await user.upload(screen.getByLabelText('选择 PNG 图标'), new File(['icon'], 'icon.png', { type: 'image/png' }))
