@@ -43,3 +43,18 @@ it('ToAPIs 回调允许留空或填写完整 HTTPS 地址', () => {
     expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
   }
 })
+
+it.each(['console_origin', 'oa_console_origin', 'project_mcp_origin'])('%s 只允许有效的工作台来源', key => {
+  const schema = systemSettingSchema(key)
+  expect(schema.safeParse({ value: 'https://console.example.com', remark: '' }).success).toBe(true)
+  for (const value of ['https://console.example.com/app', 'https://user@example.com', 'http://example.com', 'https://*.example.com']) {
+    expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
+  }
+})
+it('回跳主机支持多个域名，不接受 URL 和通配符', () => {
+  const schema = systemSettingSchema('user_auth_redirect_hosts')
+  expect(schema.safeParse({ value: 'a.example.com, b.example.com', remark: '' }).success).toBe(true)
+  for (const value of ['https://example.com', '*.example.com', 'a.example.com:443']) {
+    expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
+  }
+})

@@ -193,7 +193,7 @@ function PublicSiteForm({ settings }: { settings: PublicSiteSettings }) {
           {...register('console_url')}
         />
         <p id="public-console-description" className="text-xs text-muted">
-          填写微信工作台的 HTTPS 地址，个人 MCP 也用它校验请求来源。清空后，个人 MCP 将停用，官网会隐藏工作台和登录入口。
+          与系统设置中的微信工作台地址同步。授权回跳和个人 MCP 默认跟随此地址。清空后官网隐藏工作台和登录入口。
         </p>
         <FieldError message={errors.console_url?.message} />
       </div>

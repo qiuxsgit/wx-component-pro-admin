@@ -28,6 +28,10 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   gfs_app_id: { label: 'GFS 应用 ID', help: '填写 GFS 应用分配的 ID。' },
   gfs_app_secret: { label: 'GFS 应用密钥', help: secretHelp },
   gfs_public_read_secret: { label: 'GFS 公开读密钥', help: secretHelp },
+  console_origin: { label: '微信工作台地址', help: '填写工作台 HTTPS 根地址，与官网设置同步。授权回跳和个人 MCP 默认使用该地址。' },
+  oa_console_origin: { label: '公众号工作台地址', help: '使用与微信工作台同一主域下的另一个 HTTPS 主机，不带端口或路径。留空时使用微信工作台下的 /oa/。' },
+  user_auth_redirect_hosts: { label: '授权回跳主机', help: '留空跟随微信工作台。需要单独指定时填写完整主机列表，用英文逗号分隔。首项用于扫码回调，不含协议、端口或路径。' },
+  project_mcp_origin: { label: '个人 MCP 来源', help: '留空跟随微信工作台。独立提供个人 MCP 时填写 HTTPS 根地址，不含 /api/v1/mcp。' },
   platform_base_url: { label: '平台对外访问地址', help: '填写管理端对外访问地址，包含协议和非默认端口。管理端 MCP 用它校验请求来源，留空将停用该入口。' },
   toapis_callback_url: { label: 'ToAPIs 回调地址', help: '填写完整的 HTTPS 回调地址，协议、域名和端口须与 ToAPIs Token 的默认回调地址一致。留空时使用平台 HTTPS 地址加 /callback/toapis。' },
 }
@@ -83,7 +87,7 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
           <Label htmlFor="system-setting-value">配置值</Label>
           <Input
             id="system-setting-value"
-            type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key.endsWith('_url') ? 'url' : 'text'}
+            type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key.endsWith('_url') || item.key.endsWith('_origin') ? 'url' : 'text'}
             min={limit !== undefined ? 0 : undefined}
             max={limit}
             autoComplete={item.secret ? 'new-password' : 'off'}

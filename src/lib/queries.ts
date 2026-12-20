@@ -353,7 +353,7 @@ export function useSaveSystemSetting() {
       if (key === 'tenant_quota_default' || key === 'sms_daily_limit') {
         void qc.invalidateQueries({ queryKey: qk.platformSettings })
       }
-      if (key === 'platform_name' || key.startsWith('gfs_')) {
+      if (key === 'platform_name' || key === 'console_origin' || key === 'project_mcp_origin' || key.startsWith('gfs_')) {
         void qc.invalidateQueries({ queryKey: qk.publicSite })
         void qc.invalidateQueries({ queryKey: qk.publicSiteBrand })
       }
