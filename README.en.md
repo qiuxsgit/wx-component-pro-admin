@@ -193,4 +193,4 @@ Coding rules are in [`.claude/rules/frontend.md`](.claude/rules/frontend.md); th
 
 ## License
 
-[GPL-3.0](LICENSE)
+[AGPL-3.0-only](LICENSE)

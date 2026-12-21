@@ -202,4 +202,4 @@ npm run typecheck && npm run lint && npm run test && npm run build
 
 ## 许可证
 
-[GPL-3.0](LICENSE)
+[AGPL-3.0-only](LICENSE)
