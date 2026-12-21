@@ -58,3 +58,18 @@ it('回跳主机支持多个域名，不接受 URL 和通配符', () => {
     expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
   }
 })
+
+it('官网来源可配置多项，网页授权地址只接受单个 HTTPS 来源', () => {
+  const valid = (key: string, value: string) => systemSettingSchema(key).safeParse({ value, remark: '' }).success
+  expect(valid('user_auth_public_origins', 'https://www.example.com, http://localhost:8082')).toBe(true)
+  expect(valid('oa_auth_origin', 'https://auth.example.com')).toBe(true)
+  for (const key of ['user_auth_public_origins', 'oa_auth_origin']) {
+    expect(valid(key, '')).toBe(true)
+    for (const value of ['https://*.example.com', 'https://user@www.example.com', 'https://example.com/x', 'https://example.com:99999']) {
+      expect(valid(key, value)).toBe(false)
+    }
+  }
+  expect(valid('user_auth_public_origins', 'https://www.example.com, *')).toBe(false)
+  expect(valid('oa_auth_origin', 'https://a.example.com,https://b.example.com')).toBe(false)
+  expect(valid('oa_auth_origin', 'http://localhost:8082')).toBe(false)
+})

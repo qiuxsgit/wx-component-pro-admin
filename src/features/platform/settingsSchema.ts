@@ -20,6 +20,16 @@ export function settingLimit(key: string): number | undefined {
 
 const hostname = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i
 
+function validOrigin(input: string, key: string): boolean {
+  if (!input) return true
+  const parsed = URL.parse(input)
+  if (!parsed || input.length > 255 || !hostname.test(parsed.hostname) ||
+    /[?#\\\s@,]/.test(input) || !/^https?:\/\/[^/]+\/?$/i.test(input) || /:\/?$/.test(input)) return false
+  if (key === 'oa_console_origin') return parsed.protocol === 'https:' && !input.slice(8).includes(':')
+  if (key === 'oa_auth_origin') return parsed.protocol === 'https:' && parsed.hostname.includes('.')
+  return parsed.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(parsed.hostname)
+}
+
 export function systemSettingSchema(key: string) {
   const limit = settingLimit(key)
   let value = z.string().trim()
@@ -30,19 +40,16 @@ export function systemSettingSchema(key: string) {
     )
   } else if (key === 'platform_name') {
     value = platformName
+  } else if (key === 'user_auth_public_origins') {
+    value = value.refine(input => input.split(',').every(part => validOrigin(part.trim(), key)),
+      '请填写用英文逗号分隔的官网根地址')
   } else if (key === 'user_auth_redirect_hosts') {
     value = value.refine(input => input.split(',').every(part => {
       const host = part.trim()
       return !host || (host.length <= 253 && hostname.test(host))
     }), '请填写逗号分隔的主机名，不含协议、端口或路径')
-  } else if (['console_origin', 'oa_console_origin', 'project_mcp_origin'].includes(key)) {
-    value = url.refine(input => {
-      if (!input) return true
-      const parsed = URL.parse(input)
-      if (!parsed || !hostname.test(parsed.hostname) || /[?#\\\s@]/.test(input) || !/^https?:\/\/[^/]+\/?$/i.test(input)) return false
-      if (key === 'oa_console_origin') return parsed.protocol === 'https:' && !input.slice(8).includes(':')
-      return parsed.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(parsed.hostname)
-    }, '请填写站点根地址，不含路径、用户名、查询参数或片段')
+  } else if (['console_origin', 'oa_console_origin', 'project_mcp_origin', 'oa_auth_origin'].includes(key)) {
+    value = url.refine(input => validOrigin(input, key), '请填写有效的 HTTPS 根地址，不含路径、用户名、查询参数或片段')
   } else if (key === 'gfs_url') {
     value = url
   } else if (key === 'toapis_callback_url') {

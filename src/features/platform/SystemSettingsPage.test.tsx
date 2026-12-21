@@ -30,7 +30,7 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
     const data = path.endsWith('/setup/status') ? { initialized: true }
       : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
       : path.endsWith('/authorizers') ? { items: [] }
-      : { items: [stored, secret, ...['platform_base_url', 'toapis_callback_url', 'console_origin', 'oa_console_origin', 'user_auth_redirect_hosts', 'project_mcp_origin'].map(key => ({
+      : { items: [stored, secret, ...['user_auth_public_origins', 'oa_auth_origin', 'platform_base_url', 'toapis_callback_url', 'console_origin', 'oa_console_origin', 'user_auth_redirect_hosts', 'project_mcp_origin'].map(key => ({
           key, value: '', remark: '', configured: false, secret: false,
         }))] }
     return Response.json({ code: 200, data })
@@ -40,7 +40,7 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   render(<Providers><AppRoutes /></Providers>)
   await user.click(await screen.findByRole('button', { name: '编辑默认租户额度' }))
   expect(screen.getByText('ToAPIs 回调地址')).toBeInTheDocument()
-  for (const label of ['微信工作台地址', '公众号工作台地址', '授权回跳主机', '个人 MCP 来源']) expect(screen.getByText(label)).toBeInTheDocument()
+  for (const label of ['官网来源', '公众号网页授权地址', '微信工作台地址', '公众号工作台地址', '授权回跳主机', '个人 MCP 来源']) expect(screen.getByText(label)).toBeInTheDocument()
   const dialog = within(screen.getByRole('dialog'))
   const value = dialog.getByLabelText('配置值')
   const remark = dialog.getByLabelText('备注')
