@@ -8,7 +8,17 @@ This repository is a submodule of [wx-component-pro](https://gitee.com/qiuxsgit/
 
 React 19 · TypeScript · Vite 7 · Tailwind CSS 4 · shadcn/ui · TanStack Query · React Router
 
-The console has a single operator account. It is used for first-run setup, authorizing accounts, releasing Mini Programs on their behalf, inspecting the callback log and similar tasks. It is not a merchant self-service portal and has no business user system.
+Initial setup creates the platform owner account. The owner can add, disable and restore administrators. Customers manage their workspaces in the [WeChat Workbench](https://gitee.com/qiuxsgit/wx-component-pro-console).
+
+## Repository layout
+
+| Entry point | Responsibility |
+| --- | --- |
+| [src/main.tsx](src/main.tsx) and [src/app/](src/app/) | Startup, [routes](src/app/router.tsx), session checks and navigation |
+| [src/features/](src/features/) | Setup and sign-in in `setup` and `auth`. Platform, customer and WeChat account pages in `platform`, `customers` and `account`. |
+| [src/lib/api.ts](src/lib/api.ts) and [queries.ts](src/lib/queries.ts) | Same-origin requests, error handling and TanStack Query hooks |
+| [src/components/](src/components/) and [src/styles/](src/styles/) | Shared components, theme and styles |
+| [docker/nginx.conf.template](docker/nginx.conf.template) and [scripts/deploy.sh](scripts/deploy.sh) | Container proxy and static deployment |
 
 ## Local development
 
@@ -35,6 +45,8 @@ Browser ──> Nginx (one domain, HTTPS)
              ├── /                 static files (this repo's dist/)
              ├── /api/admin/v1/*   proxy → server
              ├── /api/public/v1/site  proxy → server (public branding)
+             ├── /mcp              proxy → server (platform MCP)
+             ├── /callback/toapis  proxy → server (image jobs)
              ├── /wx/*             proxy → server (public, WeChat callbacks)
              ├── /inner/*          proxy → server (intranet sources only)
              └── /ops/*            proxy → server (rate-limited, called by scheduled jobs)
@@ -58,7 +70,7 @@ proxy_set_header X-Real-IP         $remote_addr;
 proxy_set_header X-Forwarded-For   $remote_addr;
 proxy_set_header X-Forwarded-Proto $scheme;
 
-# SPA: unknown paths fall back to index.html, otherwise refreshing /platform/status returns 404
+# SPA: unknown paths fall back to index.html, otherwise refreshing /customers/tenants returns 404
 location / {
     try_files $uri $uri/ /index.html;
 }
@@ -74,9 +86,21 @@ location /assets/ {
     add_header Cache-Control "public, max-age=31536000, immutable";
 }
 
+location ~ ^/api/admin/v1/authorizers/[^/]+/categories/file$ {
+    client_max_body_size 3m;
+    proxy_pass http://127.0.0.1:8080;
+}
 location /api/admin/v1/ { proxy_pass http://127.0.0.1:8080; }
 location = /api/public/v1/site { proxy_pass http://127.0.0.1:8080; }
+location = /mcp {
+    proxy_set_header Host $http_host;
+    proxy_pass http://127.0.0.1:8080;
+}
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
+location = /callback/toapis {
+    client_max_body_size 256k;
+    proxy_pass http://127.0.0.1:8080;
+}
 
 # The intranet API has no authentication; allow only the downstream services' networks
 location /inner/ {
@@ -146,7 +170,7 @@ docker run -d --name wxcp-admin \
 
 The image serves `dist/` with Nginx on port 80. The config template is `docker/nginx.conf.template`:
 
-- `/api/admin/v1/`, `/api/public/v1/site`, and `/wx/` are proxied to `API_UPSTREAM`, default `http://server:8080`.
+- `/api/admin/v1/`, `/api/public/v1/site`, `/mcp`, `/callback/toapis` and `/wx/` are proxied to `API_UPSTREAM`, default `http://server:8080`.
 - `/inner/` and `/ops/` return 404. Downstream services and scheduled jobs must reach the server directly on the intranet.
 - The container serves plain HTTP only; put an HTTPS terminator in front. That layer must overwrite the client address with `proxy_set_header X-Forwarded-For $remote_addr;`: the container's own Nginx appends to this header, so if the outer layer also appends, clients can forge the leftmost entry.
 
@@ -158,28 +182,21 @@ The workspace `docker-compose.yml` uses this image.
 2. Get the initial setup token: `grep 'INITIAL SETUP TOKEN'` in the server log, or read the server's `SETUP_TOKEN_FILE`.
 3. Deploy this repo's `dist/` and open `https://wxcp.example.com/`; you are sent to the `/setup` wizard.
 4. Complete the three steps: unlock → create the admin → enter the platform credentials (AppID, AppSecret, message token, EncodingAESKey). The page shows the two callback URLs to enter on the WeChat Open Platform.
-5. **Setup done does not mean ready**: the component token needs a ticket, which only arrives when WeChat pushes it, up to about 10 minutes. Watch progress on "Platform → Status".
+5. **Setup done does not mean ready**: the component token needs a ticket, which only arrives when WeChat pushes it, up to about 10 minutes. Check provider status in the top bar.
 
 Detailed steps and multi-instance notes are in section 7 of [`docs/deployment.md`](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/master/docs/deployment.md).
 
-## Implemented pages
+## Pages
 
-| Area | Pages | Notes |
-|------|-------|-------|
-| no navigation | Setup wizard / Login | Three steps: unlock → create admin → enter platform credentials |
-| Platform | Status | Setup, ticket push, component token, MySQL and cache status, refreshed every 30 seconds; can force-refresh the component token |
-| Platform | Authorize new account | Generates the authorization page URL (the pre-auth code expires in about 10 minutes) |
-| Platform | Code templates | Drafts → template library, a platform-level capability |
-| Platform | Callback log | Paging, filters, details, replay; failed authorization events pinned on top |
-| Platform | Token log | Token request audit: who requested which account's token, and when |
-| Platform | Reconcile | Compares with WeChat's authorizer list, shows each kind of finding separately, and refreshes account info along the way |
-| Platform settings | System settings / Public site | Edit individual settings and manage the site name, WeChat workspace URL, and GFS icon |
-| Account · Mini Program | Overview / Versions & release / Audits / Domains & privacy / Permissions / Event dispatch | The versions page has three parallel slots (trial, under review, live), not a linear flow |
-| Account · Official Account | Overview / Permissions / Event dispatch | This service does not operate Official Accounts on their behalf |
+| Route | Tasks |
+| --- | --- |
+| `/setup`, `/login` | Initialize the provider and sign in |
+| Dashboard `/` | View customer, workspace and authorization trends. Check provider status in the top bar. |
+| `/customers/accounts`, `/customers/tenants` | Manage customers and workspaces. Open WeChat accounts from workspace details. |
+| `/customers/tenants/:tid/authorizers/:appid` | Inspect permissions and configure event delivery. Manage Mini Program releases, reviews, domains, categories and privacy. |
+| `/platform/*` | Manage templates, callback and token logs, reconciliation, administrators, site settings, SMS, AI configuration and usage, and MCP tokens |
 
-The overview page of either account type can force-refresh that account's token. The "Event dispatch" page sets the account's downstream URL, enables or disables dispatch, and resets the signing secret (shown in plain text once). Every delivery result is recorded in the callback log, where you can also replay it.
-
-**Not implemented**: operating Official Accounts (menus, materials, template messages), web OAuth, multiple users and roles, E2E tests. These entries are **not rendered** at all; there are no placeholders.
+Start new authorizations in the WeChat Workbench. Manage articles, menus and automatic replies in the [Official Account Workbench](https://gitee.com/qiuxsgit/wx-component-pro-oa-web).
 
 ## Quality gate
 

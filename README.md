@@ -8,7 +8,17 @@
 
 React 19 · TypeScript · Vite 7 · Tailwind CSS 4 · shadcn/ui · TanStack Query · React Router
 
-管理端只有一个运维账号，用来完成首次初始化、授权账号、代小程序发布、查看回调流水等操作。它不是商户自助台，也没有业务用户体系。
+平台所有者通过初始化向导创建首个账号，之后可添加、停用和恢复管理员。客户通过[微信工作台](https://gitee.com/qiuxsgit/wx-component-pro-console)管理自己的工作空间。
+
+## 目录结构
+
+| 入口 | 职责 |
+| --- | --- |
+| [src/main.tsx](src/main.tsx) 与 [src/app/](src/app/) | 应用启动、[路由](src/app/router.tsx)、会话检查和导航 |
+| [src/features/](src/features/) | `setup`、`auth` 负责初始化与登录，`platform`、`customers`、`account` 分别管理平台、客户和微信账号 |
+| [src/lib/api.ts](src/lib/api.ts) 与 [queries.ts](src/lib/queries.ts) | 同源请求、错误处理和 TanStack Query 数据查询 |
+| [src/components/](src/components/) 与 [src/styles/](src/styles/) | 共享组件、主题与样式 |
+| [docker/nginx.conf.template](docker/nginx.conf.template) 与 [scripts/deploy.sh](scripts/deploy.sh) | 容器反代与静态文件部署 |
 
 ## 本地开发
 
@@ -35,6 +45,8 @@ VITE_DEV_API_TARGET=http://10.0.0.5:8080 npm run dev
             ├── /                 静态文件（本仓 dist/）
             ├── /api/admin/v1/*   反代 → 服务端
             ├── /api/public/v1/site  反代 → 服务端（公开品牌配置）
+            ├── /mcp              反代 → 服务端（平台 MCP）
+            ├── /callback/toapis  反代 → 服务端（图片任务回执）
             ├── /wx/*             反代 → 服务端（公网，微信回调）
             ├── /inner/*          反代 → 服务端（仅内网来源）
             └── /ops/*            反代 → 服务端（限速，定时任务调用）
@@ -58,7 +70,7 @@ proxy_set_header X-Real-IP         $remote_addr;
 proxy_set_header X-Forwarded-For   $remote_addr;
 proxy_set_header X-Forwarded-Proto $scheme;
 
-# SPA：未知路径回落到 index.html，否则刷新 /platform/status 会 404
+# SPA：未知路径回落到 index.html，否则刷新 /customers/tenants 会 404
 location / {
     try_files $uri $uri/ /index.html;
 }
@@ -86,6 +98,10 @@ location = /mcp {
     proxy_pass http://127.0.0.1:8080;
 }
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
+location = /callback/toapis {
+    client_max_body_size 256k;
+    proxy_pass http://127.0.0.1:8080;
+}
 
 # 内网接口没有鉴权，只允许下游业务服务所在的网段
 location /inner/ {
@@ -155,7 +171,7 @@ docker run -d --name wxcp-admin \
 
 镜像用 Nginx 托管 `dist/`，监听 80，配置模板在 `docker/nginx.conf.template`：
 
-- `/api/admin/v1/`、`/api/public/v1/site` 与 `/wx/` 反代到 `API_UPSTREAM`，默认 `http://server:8080`。
+- `/api/admin/v1/`、`/api/public/v1/site`、`/mcp`、`/callback/toapis` 与 `/wx/` 反代到 `API_UPSTREAM`，默认 `http://server:8080`。
 - `/inner/` 与 `/ops/` 返回 404。下游业务服务与定时任务要在内网直接访问服务端。
 - 容器只提供 HTTP，前面要加一层 HTTPS 终结。这一层必须用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖来源 IP：容器自己的 Nginx 会在这个头后面再追加一段，外层再用追加写法，客户端就能伪造最左一项。
 
@@ -167,28 +183,21 @@ docker run -d --name wxcp-admin \
 2. 取初始 token：从服务端日志 `grep 'INITIAL SETUP TOKEN'`，或读服务端的 `SETUP_TOKEN_FILE`。
 3. 部署本仓的 `dist/`，浏览器打开 `https://wxcp.example.com/`，会自动进入 `/setup` 向导。
 4. 三步走完：解锁 → 创建管理员 → 填服务商凭据（AppID、AppSecret、消息校验 Token、EncodingAESKey）。页面会显示要回填到微信开放平台的两个回调地址。
-5. **初始化完成不等于服务可用**：服务商令牌依赖 ticket，ticket 只能等微信推送，最长约 10 分钟。进度在「平台 → 服务商状态」页查看。
+5. **初始化完成不等于服务可用**：服务商令牌依赖 ticket，ticket 只能等微信推送，最长约 10 分钟。进度在管理端顶栏的「服务商状态」查看。
 
 详细步骤与多实例注意事项见 [`docs/deployment.md`](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/master/docs/deployment.md) 第 7 节。
 
-## 实现范围
+## 页面入口
 
-| 区 | 页面 | 说明 |
-|----|------|------|
-| 无导航 | 初始化向导 / 登录 | 三步向导：解锁 → 创建管理员 → 填服务商凭据 |
-| 平台 | 服务商状态 | 初始化、ticket 推送、服务商令牌、MySQL、缓存的状态，30 秒自动刷新；可强制刷新服务商令牌 |
-| 平台 | 授权新账号 | 生成授权页链接（预授权码约 10 分钟失效） |
-| 平台 | 代码模板库 | 草稿箱 → 模板库，服务商级能力 |
-| 平台 | 回调流水 | 分页、筛选、详情、重放；失败的授权事件置顶 |
-| 平台 | 令牌流水 | 令牌申请审计：谁在什么时候申请了哪个账号的令牌 |
-| 平台 | 对账 | 与微信侧授权方列表比对，各类结论分开呈现，并顺带刷新账号信息 |
-| 平台设置 | 系统设置 / 官网设置 | 逐项编辑系统配置，管理官网名称、微信工作台地址和 GFS 图标 |
-| 账号 · 小程序 | 概览 / 版本与发布 / 审核记录 / 域名与隐私 / 权限集 / 事件下推 | 版本页是三个并行槽位（体验版、审核中、线上版），不是线性流程 |
-| 账号 · 公众号 | 概览 / 权限集 / 事件下推 | 本服务不做代公众号运营 |
+| 入口 | 操作 |
+| --- | --- |
+| `/setup`、`/login` | 初始化与管理员登录 |
+| 首页 `/` | 查看客户、工作空间与授权趋势，顶栏显示服务商状态 |
+| `/customers/accounts`、`/customers/tenants` | 管理客户账号和工作空间，从空间详情进入微信账号 |
+| `/customers/tenants/:tid/authorizers/:appid` | 查看概览、权限集，配置事件下推。小程序另有版本发布、审核、域名、类目和隐私设置 |
+| `/platform/*` | 模板库、回调与令牌流水、对账、管理员、系统和官网设置、短信、AI 配置与用量、MCP 令牌 |
 
-两类账号的概览页都可以强制刷新该账号的令牌。「事件下推」页配置该账号的下游接收地址、启用与停用、重置签名密钥（明文只显示一次）；每次投递的结果记在回调流水里，补投也在那边重放。
-
-**不做**：代公众号运营（菜单、素材、模板消息）、网页授权、多用户与角色、E2E 测试。这些入口一律**不渲染**，不放占位。
+新增微信账号授权从微信工作台发起。图文、菜单和自动回复由[公众号工作台](https://gitee.com/qiuxsgit/wx-component-pro-oa-web)管理。
 
 ## 质量门控
 
