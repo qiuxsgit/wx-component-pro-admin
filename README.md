@@ -182,7 +182,7 @@ docker run -d --name wxcp-admin \
 1. 部署服务端（`CONFIG_ENCRYPTION_KEY` 必填，`openssl rand -hex 32` 生成），它会以**未初始化**状态起来。
 2. 取初始 token：从服务端日志 `grep 'INITIAL SETUP TOKEN'`，或读服务端的 `SETUP_TOKEN_FILE`。
 3. 部署本仓的 `dist/`，浏览器打开 `https://wxcp.example.com/`，会自动进入 `/setup` 向导。
-4. 三步走完：解锁 → 创建管理员 → 填服务商凭据（AppID、AppSecret、消息校验 Token、EncodingAESKey）。页面会显示要回填到微信开放平台的两个回调地址。
+4. 三步走完：解锁 → 创建管理员 → 填服务商凭据（AppID、AppSecret、消息校验 Token、EncodingAESKey）。核对「微信回调根地址」，复制两个接收 URL 到微信开放平台。管理端主机以 `admin.` 开头时，向导默认改用 `wx.`。可在向导中修改，初始化后在「平台设置 → 系统设置」维护。
 5. **初始化完成不等于服务可用**：服务商令牌依赖 ticket，ticket 只能等微信推送，最长约 10 分钟。进度在管理端顶栏的「服务商状态」查看。
 
 详细步骤与多实例注意事项见 [`docs/deployment.md`](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/master/docs/deployment.md) 第 7 节。

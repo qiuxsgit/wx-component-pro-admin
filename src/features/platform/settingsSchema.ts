@@ -26,11 +26,16 @@ function validOrigin(input: string, key: string): boolean {
   if (!parsed || input.length > 255 || !hostname.test(parsed.hostname) ||
     /[?#\\\s@,]/.test(input) || !/^https?:\/\/[^/]+\/?$/i.test(input) || /:\/?$/.test(input)) return false
   if (key === 'oa_console_origin') return parsed.protocol === 'https:' && !input.slice(8).includes(':')
-  if (key === 'oa_auth_origin') return parsed.protocol === 'https:' && parsed.hostname.includes('.')
+  if (key === 'oa_auth_origin' || key === 'wechat_callback_origin') return parsed.protocol === 'https:' && parsed.hostname.includes('.')
   return parsed.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(parsed.hostname)
 }
 
+export const wechatCallbackOriginSchema = url
+  .refine(input => validOrigin(input, 'wechat_callback_origin'), '请填写微信回调的 HTTPS 根地址，不含路径、查询参数或片段')
+  .transform(input => input ? new URL(input).origin : '')
+
 export function systemSettingSchema(key: string) {
+  if (key === 'wechat_callback_origin') return z.object({ value: wechatCallbackOriginSchema, remark })
   const limit = settingLimit(key)
   let value = z.string().trim()
   if (limit !== undefined) {

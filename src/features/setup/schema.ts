@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { wechatCallbackOriginSchema } from '@/features/platform/settingsSchema'
+
 /**
  * [重要] 服务端的 MinPasswordLen / MaxPasswordLen 数的是**字节**（Go 的 len(string)），
  * 不是字符数 —— 一个汉字 3 字节。前端用 .length 校验会出现「界面说够了、服务端说太短」
@@ -46,6 +48,7 @@ export const adminSchema = z
   })
 
 export const credentialsSchema = z.object({
+  wechat_callback_origin: wechatCallbackOriginSchema,
   component_appid: z
     .string()
     .trim()

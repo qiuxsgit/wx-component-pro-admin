@@ -144,14 +144,16 @@ describe('引导', () => {
   it('初始化完成后点去登录进登录页，而不是弹回向导', async () => {
     const user = userEvent.setup()
     let initialized = false
+    let callbackOrigin = ''
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input)
         const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
         if (url.endsWith('/setup/status')) return reply({ code: 200, data: { initialized } })
         if (url.endsWith('/setup/unlock')) return reply({ code: 200, data: { unlocked: true } })
         if (url.endsWith('/setup/complete')) {
+          callbackOrigin = JSON.parse(String(init?.body)).wechat_callback_origin
           initialized = true
           return reply({ code: 200, data: { initialized: true } })
         }
@@ -175,9 +177,13 @@ describe('引导', () => {
     await user.type(screen.getByLabelText('AppSecret'), 'x'.repeat(32))
     await user.type(screen.getByLabelText('Token'), 'tok123')
     await user.type(screen.getByLabelText('EncodingAESKey'), 'k'.repeat(43))
+    const origin = screen.getByLabelText('微信回调根地址')
+    await user.clear(origin)
+    await user.type(origin, 'https://events.example.com/')
     await user.click(screen.getByRole('button', { name: '完成初始化' }))
 
     expect(await screen.findByText(/所有者账号已就绪/)).toBeInTheDocument()
+    expect(callbackOrigin).toBe('https://events.example.com')
     await user.click(await screen.findByRole('button', { name: '去登录' }))
 
     expect(await screen.findByRole('heading', { name: '管理员登录' })).toBeInTheDocument()

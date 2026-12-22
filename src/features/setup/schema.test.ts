@@ -89,6 +89,7 @@ describe('管理员账号', () => {
 describe('服务商四件套', () => {
   const ok = {
     component_appid: 'wx1234567890abcdef',
+    wechat_callback_origin: 'https://wx.example.com',
     app_secret: 'a'.repeat(32),
     token: 'myToken123',
     encoding_aes_key: 'a'.repeat(43),

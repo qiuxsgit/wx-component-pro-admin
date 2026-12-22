@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 
+import { WeChatCallbackURLs } from '@/components/WeChatCallbackURLs'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Mono } from '@/components/Mono'
@@ -29,6 +30,7 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   gfs_app_secret: { label: 'GFS 应用密钥', help: secretHelp },
   gfs_public_read_secret: { label: 'GFS 公开读密钥', help: secretHelp },
   user_auth_public_origins: { label: '官网来源', help: '填写允许查询登录状态的官网根地址，多个地址用英文逗号分隔。首项用作工作台的官网入口。留空关闭官网登录态查询。' },
+  wechat_callback_origin: { label: '微信回调根地址', help: '填写接收微信推送的 HTTPS 根地址。保存后还需手动更新微信开放平台的两个接收 URL。' },
   oa_auth_origin: { label: '公众号网页授权地址', help: '填写与两个工作台不同的 HTTPS 根地址，不含 /h5/oauth/callback。留空暂停网页授权。' },
   console_origin: { label: '微信工作台地址', help: '填写工作台 HTTPS 根地址，与官网设置同步。授权回跳和个人 MCP 默认使用该地址。' },
   oa_console_origin: { label: '公众号工作台地址', help: '使用与微信工作台同一主域下的另一个 HTTPS 主机，不带端口或路径。留空时使用微信工作台下的 /oa/。' },
@@ -71,10 +73,12 @@ function SettingEditor({ item, onStart, onSaved }: {
 function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: string; onSaved: () => void }) {
   const save = useSaveSystemSetting()
   const limit = settingLimit(item.key)
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { control, register, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(systemSettingSchema(item.key)),
     defaultValues: { value: item.secret ? '' : item.value ?? '', remark: item.remark },
   })
+
+  const currentValue = useWatch({ control, name: 'value' })
 
   return (
     <form
@@ -101,6 +105,7 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
           />
           {help ? <p id="system-setting-help" className="text-xs text-muted">{help}</p> : null}
           <FieldError message={errors.value?.message} />
+          {item.key === 'wechat_callback_origin' && <WeChatCallbackURLs origin={currentValue} />}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="system-setting-remark">备注</Label>

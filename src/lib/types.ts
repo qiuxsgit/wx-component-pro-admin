@@ -314,6 +314,7 @@ export interface EndpointSecretResult {
 }
 
 export interface SetupCompleteInput {
+  wechat_callback_origin: string
   username: string
   password: string
   component_appid: string

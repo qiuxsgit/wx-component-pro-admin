@@ -117,6 +117,7 @@ export function SetupWizard() {
       {
         username: admin.username,
         password: admin.password,
+        wechat_callback_origin: cred.wechat_callback_origin,
         component_appid: cred.component_appid,
         app_secret: cred.app_secret,
         token: cred.token,

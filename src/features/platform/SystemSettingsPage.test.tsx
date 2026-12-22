@@ -70,3 +70,32 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   await user.click(screen.getByRole('button', { name: '编辑平台对外访问地址' }))
   expect(within(screen.getByRole('dialog')).getByLabelText('配置值')).toHaveAccessibleDescription(/管理端 MCP/)
 })
+
+it('微信回调根地址修改后预览两个 URL，并保存规范化后的地址', async () => {
+  const user = userEvent.setup()
+  const item = { key: 'wechat_callback_origin', value: 'https://wx.example.com', remark: '', configured: true, secret: false }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path.endsWith('/platform/system-settings/wechat_callback_origin')) {
+      item.value = JSON.parse(String(init?.body)).value
+      return Response.json({ code: 200, data: item })
+    }
+    const data = path.endsWith('/setup/status') ? { initialized: true }
+      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
+      : { items: [item] }
+    return Response.json({ code: 200, data })
+  }))
+  window.history.pushState({}, '', '/platform/settings')
+  render(<Providers><AppRoutes /></Providers>)
+  await user.click(await screen.findByRole('button', { name: '编辑微信回调根地址' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const input = dialog.getByLabelText('配置值')
+  expect(input).toHaveValue('https://wx.example.com')
+  await user.clear(input)
+  await user.type(input, 'https://events.example.com/')
+  expect(dialog.getByText('https://events.example.com/wx/isv/callback')).toBeInTheDocument()
+  expect(dialog.getByText('https://events.example.com/wx/isv/app/$APPID$/callback')).toBeInTheDocument()
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(await screen.findByText('已保存微信回调根地址')).toBeInTheDocument()
+  expect(item.value).toBe('https://events.example.com')
+})
