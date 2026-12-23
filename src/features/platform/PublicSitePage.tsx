@@ -10,12 +10,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FieldError } from '@/features/setup/FieldError'
 import { ApiError } from '@/lib/api'
 import { usePublicSite, usePublicSiteSettings, useSavePublicSiteSettings, useUploadPublicSiteImage } from '@/lib/queries'
 import type { PublicSiteSettings, PublicSiteUpdate } from '@/lib/types'
 
-import { publicSiteSchema } from './settingsSchema'
+import { publicSiteSchema, systemSettingSchema } from './settingsSchema'
+import { SiteCases } from './SiteCases'
+import { SiteFiling } from './SiteFiling'
 
 const MAX_IMAGE_SIZE = 512 * 1024
 const DEFAULT_NAME = '微信第三方平台'
@@ -282,13 +285,13 @@ function SitePreviews() {
             </div>
             <div className="flex shrink-0 flex-wrap gap-x-3 text-[11px] text-muted">
               <span>首页</span>
-              <span>产品服务</span>
+              <span>产品中心</span>
               {published.data?.console_url ? <span>工作台</span> : null}
             </div>
           </div>
           <div className="bg-bg px-4 py-5">
             <p className="text-xs text-muted [overflow-wrap:anywhere]">{name}</p>
-            <p className="mt-1 text-lg font-semibold text-fg">公众号与小程序集中管理</p>
+            <p className="mt-1 text-lg font-semibold text-fg">一个工作台，管好公众号和小程序</p>
           </div>
         </div>
         {published.isError ? (
@@ -311,19 +314,35 @@ function SitePreviews() {
 
 export function PublicSitePage() {
   const settings = usePublicSiteSettings()
+  const [tab, setTab] = useState('basic')
+  const url = settings.data?.public_url?.trim()
+  const origin = url && systemSettingSchema('user_auth_public_origins').safeParse({ value: url, remark: '' }).success
+    ? URL.parse(url)?.origin : undefined
+
   return (
     <div>
-      <PageHeader title="官网设置" description="管理平台品牌、工作台入口和公众号关注信息。" />
+      <PageHeader title="官网设置" description="管理平台品牌、工作台入口、公众号、客户案例与备案信息。" />
       {settings.isError ? (
         <ErrorBanner title="官网设置加载失败" error={settings.error} onRetry={() => void settings.refetch()} />
       ) : null}
-      <div className="@container">
-        <div className="grid items-start gap-4 @min-[44rem]:grid-cols-2">
-          {settings.data ? <PublicSiteForm settings={settings.data} /> : null}
-          {settings.isPending ? <Skeleton className="h-72 w-full" /> : null}
-          <SitePreviews />
-        </div>
-      </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList aria-label="官网设置">
+          <TabsTrigger value="basic">基础设置</TabsTrigger>
+          <TabsTrigger value="cases">客户案例</TabsTrigger>
+          <TabsTrigger value="filing">网站备案</TabsTrigger>
+        </TabsList>
+        {settings.isPending && <Skeleton className="mt-4 h-72 w-full" />}
+        <TabsContent value="basic" forceMount hidden={tab !== 'basic'}>
+          <div className="grid grid-cols-2 items-start gap-4">
+            {settings.data && <PublicSiteForm settings={settings.data} />}
+            <SitePreviews />
+          </div>
+        </TabsContent>
+        <TabsContent value="cases"><SiteCases origin={origin} /></TabsContent>
+        <TabsContent value="filing" forceMount hidden={tab !== 'filing'}>
+          {settings.data && <SiteFiling settings={settings.data} origin={origin} />}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

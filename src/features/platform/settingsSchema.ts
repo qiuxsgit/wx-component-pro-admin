@@ -79,3 +79,35 @@ export function systemSettingSchema(key: string) {
   }
   return z.object({ value, remark })
 }
+
+// 与官网配置、案例接口一致，按 Unicode 字符数限制。
+const siteText = (label: string, limit: number) => z.string().trim()
+  .refine(value => [...value].length <= limit, `${label}最多 ${limit} 个字符`)
+
+export const caseSchema = z.object({
+  name: siteText('案例名称', 128).min(1, '请填写案例名称'),
+  label: siteText('展示标签', 64),
+  description: siteText('案例简介', 1024).min(1, '请填写案例简介'),
+})
+
+export const filingDefaults = {
+  icp_url: 'https://beian.miit.gov.cn/',
+  police_url: 'https://beian.mps.gov.cn/#/query/webSearch',
+}
+
+export function validFilingURL(value: string) {
+  const parsed = URL.parse(value)
+  const host = /^https:\/\/([^/?#]+)/i.exec(value)?.[1]
+  return !!host && !host.endsWith(':') && !host.includes('@') && parsed?.protocol === 'https:' &&
+    parsed.port !== '0' && !/[\s\\]/.test(value) && [...value].length <= 2048
+}
+
+const filingURL = (fallback: string) => z.string().trim().transform(value => value || fallback)
+  .refine(validFilingURL, '请填写完整的 HTTPS 链接，或恢复默认地址。')
+
+export const filingSchema = z.object({
+  icp_number: siteText('ICP 备案号', 128).min(1, '请填写当前官网的 ICP 备案号。'),
+  icp_url: filingURL(filingDefaults.icp_url),
+  police_number: siteText('公安备案号', 128),
+  police_url: filingURL(filingDefaults.police_url),
+})

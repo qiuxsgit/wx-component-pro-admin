@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { publicSiteSchema, systemSettingSchema } from './settingsSchema'
+import { caseSchema, filingSchema, publicSiteSchema, systemSettingSchema } from './settingsSchema'
 
 it.each([
   ['tenant_quota_default', '1000', '1001'],
@@ -74,4 +74,22 @@ it('官网来源可配置多项，网页授权地址只接受单个 HTTPS 来源
   expect(valid('oa_auth_origin', 'http://localhost:8082')).toBe(false)
   expect(valid('wechat_callback_origin', 'http://localhost:8082')).toBe(false)
   expect(valid('wechat_callback_origin', 'https://wx.example.com/')).toBe(true)
+})
+
+it('备案地址必须是无账号密码的绝对 HTTPS 地址，可保留路径、参数及片段', () => {
+  const value = { icp_number: ' 测试 ', police_number: '', icp_url: '', police_url: 'https://example.com/query?key=a#/b' }
+  expect(filingSchema.parse(value)).toEqual({ ...value, icp_number: '测试', icp_url: 'https://beian.miit.gov.cn/' })
+  for (const address of [
+    'javascript:alert()', 'https:', 'https:///path', 'https://example.com:65536', 'https://user:pass@example.com',
+    'https://@example.com', 'https://example.com:/x', 'https://example.com:0', 'http://example.com', 'https://a b', 'https://example.com/\\a',
+  ]) expect(filingSchema.safeParse({ ...value, police_url: address }).success).toBe(false)
+  expect(filingSchema.safeParse({ ...value, police_number: '例'.repeat(129) }).success).toBe(false)
+})
+
+it('案例必填字段去除两侧空白，显示标签可空，长度按字符计数', () => {
+  const value = { name: '🌱'.repeat(128), label: '', description: ' 简介 ' }
+  expect(caseSchema.parse(value)).toEqual({ ...value, description: '简介' })
+  for (const change of [{ name: ' ' }, { description: '' }, { name: value.name + 'a' }, { label: 'a'.repeat(65) }, { description: 'a'.repeat(1025) }]) {
+    expect(caseSchema.safeParse({ ...value, ...change }).success).toBe(false)
+  }
 })

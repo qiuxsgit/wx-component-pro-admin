@@ -83,3 +83,16 @@
   --chart-authorizers: #7846d4;
   --chart-service: #b63e7d;
 }
+
+/* 公开站图集按案例顺序交替使用两组浅色背景。 */
+.public-site-preview {
+  --gallery-glow: #eebbc2;
+  --gallery-edge: #ebd7ea;
+  --gallery-base: #fee8d9;
+}
+
+.public-site-preview[data-tone='1'] {
+  --gallery-glow: #f8d0a6;
+  --gallery-edge: #f0daba;
+  --gallery-base: #ffeed5;
+}

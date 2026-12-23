@@ -62,6 +62,8 @@ import type {
   PrivacyVersion,
   PublicSiteSettings,
   PublicSiteUpdate,
+  SiteCase,
+  SiteCaseSave,
   ReconcileReport,
   SetupCompleteInput,
   SetupStatus,
@@ -110,6 +112,7 @@ export const qk = {
   platformTenant: (id: string) => ['customers', 'tenant', id] as const,
   publicSite: ['platform', 'public-site'] as const,
   publicSiteBrand: ['public', 'site'] as const,
+  siteCases: ['platform', 'public-site-cases'] as const,
   smsProviders: ['platform', 'sms-providers'] as const,
   callbackEvents: (f: CallbackEventFilter) => ['platform', 'callback-events', f] as const,
   callbackEvent: (id: string) => ['platform', 'callback-events', id] as const,
@@ -353,7 +356,7 @@ export function useSaveSystemSetting() {
       if (key === 'tenant_quota_default' || key === 'sms_daily_limit') {
         void qc.invalidateQueries({ queryKey: qk.platformSettings })
       }
-      if (key === 'platform_name' || key === 'console_origin' || key === 'project_mcp_origin' || key.startsWith('gfs_')) {
+      if (key === 'platform_name' || key === 'user_auth_public_origins' || key === 'console_origin' || key === 'project_mcp_origin' || key.startsWith('gfs_')) {
         void qc.invalidateQueries({ queryKey: qk.publicSite })
         void qc.invalidateQueries({ queryKey: qk.publicSiteBrand })
       }
@@ -392,11 +395,52 @@ export function useSavePublicSiteSettings() {
   })
 }
 
-export function useUploadPublicSiteImage(purpose: 'icon' | 'wechat_qrcode') {
+const CASES_PATH = PUBLIC_SITE_PATH + '/cases'
+
+export function useSiteCases() {
+  return useQuery({
+    queryKey: qk.siteCases,
+    queryFn: ({ signal }) => apiGet<{ items: SiteCase[] }>(CASES_PATH, { signal }),
+  })
+}
+
+function useRefreshCases() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: qk.publicSiteBrand })
+    return qc.invalidateQueries({ queryKey: qk.siteCases })
+  }
+}
+
+export function useSaveSiteCase() {
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: SiteCaseSave }) => id
+      ? apiPut<SiteCase>(`${CASES_PATH}/${id}`, body)
+      : apiPost<SiteCase>(CASES_PATH, body),
+    onSettled: useRefreshCases(),
+  })
+}
+
+export function usePublishSiteCase() {
+  return useMutation({
+    mutationFn: ({ id, published }: { id: string; published: boolean }) =>
+      apiPut(`${CASES_PATH}/${id}/published`, { published }),
+    onSettled: useRefreshCases(),
+  })
+}
+
+export function useOrderSiteCases() {
+  return useMutation({
+    mutationFn: (ids: string[]) => apiPut(`${CASES_PATH}/order`, { ids }),
+    onSettled: useRefreshCases(),
+  })
+}
+
+export function useUploadPublicSiteImage(purpose: 'icon' | 'wechat_qrcode' | 'police_icon' | 'case_screenshot' | 'case_qrcode') {
   return useMutation({
     mutationFn: async (file: File) => {
-      const format = file.type === 'image/jpeg' ? 'jpeg' : 'png'
-      const query = purpose === 'icon' ? '' : `?purpose=wechat_qrcode&format=${format}`
+      const format = file.type.slice('image/'.length)
+      const query = purpose === 'icon' ? '' : `?purpose=${purpose}&format=${format}`
       const token = await apiPost<GFSUploadToken>(`${PUBLIC_SITE_PATH}/upload-token${query}`)
       const fileID = await uploadToGFS(token, file)
       return { fileID, ticket: token.upload_ticket }

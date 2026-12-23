@@ -565,6 +565,13 @@ export interface SystemSettings {
 }
 
 export interface PublicSite {
+  public_url?: string
+  icp_number?: string
+  icp_url?: string
+  police_number?: string
+  police_url?: string
+  police_icon_url?: string | null
+  has_cases?: boolean
   wechat_name: string
   wechat_guide: string
   wechat_qrcode_url: string | null
@@ -574,11 +581,18 @@ export interface PublicSite {
 }
 
 export interface PublicSiteSettings extends PublicSite {
+  police_icon_file_id?: string
   wechat_qrcode_file_id: string
   icon_file_id: string
 }
 
 export interface PublicSiteUpdate {
+  icp_number?: string
+  icp_url?: string
+  police_number?: string
+  police_url?: string
+  police_icon_file_id?: string
+  police_icon_upload_ticket?: string
   wechat_name?: string
   wechat_guide?: string
   wechat_qrcode_file_id?: string
@@ -587,6 +601,34 @@ export interface PublicSiteUpdate {
   platform_name?: string
   icon_file_id?: string
   icon_upload_ticket?: string
+}
+
+export interface SiteImage {
+  file_id: string
+  url: string | null
+}
+
+export interface SiteUpload {
+  file_id: string
+  upload_ticket?: string
+}
+
+export interface SiteCase {
+  id: string
+  name: string
+  label: string
+  description: string
+  published: boolean
+  screenshots: SiteImage[]
+  qrcode: SiteImage | null
+}
+
+export interface SiteCaseSave {
+  name: string
+  label: string
+  description: string
+  screenshots: SiteUpload[]
+  qrcode: SiteUpload | null
 }
 
 export interface GFSUploadToken {
