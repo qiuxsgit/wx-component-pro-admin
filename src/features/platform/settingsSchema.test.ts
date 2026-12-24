@@ -28,7 +28,7 @@ it('平台地址允许 HTTP/HTTPS 根地址，拒绝路径、用户信息、查�
   }
 })
 it('系统配置备注最多接受 500 个字符', () => {
-  const schema = systemSettingSchema('gfs_url')
+  const schema = systemSettingSchema('platform_name')
   const remark = '备'.repeat(500)
   expect(schema.safeParse({ value: '', remark }).success).toBe(true)
   expect(schema.safeParse({ value: '', remark: remark + '注' }).success).toBe(false)

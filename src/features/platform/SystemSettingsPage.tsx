@@ -5,7 +5,6 @@ import { useForm, useWatch } from 'react-hook-form'
 import { WeChatCallbackURLs } from '@/components/WeChatCallbackURLs'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { Mono } from '@/components/Mono'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -19,16 +18,11 @@ import type { SystemSetting } from '@/lib/types'
 
 import { settingLimit, systemSettingSchema } from './settingsSchema'
 
-const secretHelp = '先填写 GFS 服务地址。输入新密钥进行替换，留空可单独修改备注。'
 
 const settingDetails: Record<string, { label: string; help: string } | undefined> = {
   tenant_quota_default: { label: '默认租户额度', help: '填写 0 至 1000 的整数。0 表示使用默认额度的账号不能自助建租户。' },
   sms_daily_limit: { label: '短信验证码日上限', help: '填写 0 至 1000000 的整数。0 表示暂停发送验证码短信。' },
   platform_name: { label: '平台官网名称', help: '留空使用默认名称。' },
-  gfs_url: { label: 'GFS 服务地址', help: '填写浏览器和服务端均可访问的地址。更换地址后需重新配置密钥。' },
-  gfs_app_id: { label: 'GFS 应用 ID', help: '填写 GFS 应用分配的 ID。' },
-  gfs_app_secret: { label: 'GFS 应用密钥', help: secretHelp },
-  gfs_public_read_secret: { label: 'GFS 公开读密钥', help: secretHelp },
   user_auth_public_origins: { label: '官网来源', help: '填写允许查询登录状态的官网根地址，多个地址用英文逗号分隔。首项用作工作台的官网入口。留空关闭官网登录态查询。' },
   wechat_callback_origin: { label: '微信回调根地址', help: '填写接收微信推送的 HTTPS 根地址。保存后还需手动更新微信开放平台的两个接收 URL。' },
   oa_auth_origin: { label: '公众号网页授权地址', help: '填写与两个工作台不同的 HTTPS 根地址，不含 /h5/oauth/callback。留空暂停网页授权。' },
@@ -133,13 +127,12 @@ function SettingValue({ item }: { item: SystemSetting }) {
   if (!item.value) {
     return <span className="text-[13px] text-muted">{item.key === 'platform_name' ? '使用默认名称' : '未配置'}</span>
   }
-  if (item.key === 'gfs_app_id') return <Mono>{item.value}</Mono>
   return <span className="font-medium tabular-nums">{item.value}</span>
 }
 
 export function SystemSettingsPage() {
   const settings = useSystemSettings()
-  const items = settings.data?.items.filter(item => item.key !== 'toapis_callback_url')
+  const items = settings.data?.items.filter(item => item.key !== 'toapis_callback_url' && !item.key.startsWith('gfs_'))
   const [savedName, setSavedName] = useState('')
 
   return (
@@ -155,6 +148,7 @@ export function SystemSettingsPage() {
           <Table className="min-w-[34rem]">
             <TableHeader className="bg-raised">
               <TableRow>
+                <TableHead scope="col" className="w-16 px-4 text-muted">序号</TableHead>
                 <TableHead scope="col" className="w-[24%] px-4 text-muted">配置项</TableHead>
                 <TableHead scope="col" className="w-[28%] px-4 text-muted">当前值</TableHead>
                 <TableHead scope="col" className="px-4 text-muted">备注</TableHead>
@@ -162,11 +156,11 @@ export function SystemSettingsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item) => (
+              {items.map((item, index) => (
                 <TableRow key={item.key}>
+                  <TableCell className="px-4 text-muted">{index + 1}</TableCell>
                   <TableCell className="px-4">
                     <div className="font-medium">{settingDetails[item.key]?.label ?? item.key}</div>
-                    {item.key.startsWith('gfs_') ? <Mono className="block text-[11px] text-muted">{item.key}</Mono> : null}
                   </TableCell>
                   <TableCell className="px-4 [overflow-wrap:anywhere]"><SettingValue item={item} /></TableCell>
                   <TableCell className="px-4 text-[13px] text-muted [overflow-wrap:anywhere]">{item.remark || '—'}</TableCell>

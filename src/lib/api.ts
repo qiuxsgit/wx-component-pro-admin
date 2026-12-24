@@ -9,7 +9,7 @@
  * ESLint 用 no-restricted-globals 挡住业务代码里的裸 fetch，只有本文件与测试豁免。
  */
 
-import type { GFSUploadToken, PublicSite } from './types'
+import type { UploadForm, PublicSite } from './types'
 
 export const API_BASE = '/api/admin/v1'
 
@@ -160,21 +160,15 @@ export function apiGetPublicSite(signal: AbortSignal): Promise<PublicSite> {
   return request('GET', '/api/public/v1/site', undefined, { credentials: 'omit', silentSession: true, signal })
 }
 
-export async function uploadToGFS(token: Pick<GFSUploadToken, 'gfsHost' | 'policyData'>, file: File): Promise<string> {
-  const { appId, policy, signature, timestamp, expire, nonce } = token.policyData
+export async function uploadFile(token: UploadForm, file: File): Promise<string> {
   const form = new FormData()
+  for (const [name, value] of Object.entries(token.fields)) form.append(name, value)
   form.append('file', file)
-  form.append('appId', appId)
-  form.append('policy', policy)
-  form.append('signature', signature)
-  form.append('timestamp', String(timestamp))
-  if (expire !== undefined) form.append('expire', String(expire))
-  form.append('nonce', nonce)
 
   let response: Response
   let body: string
   try {
-    response = await fetch(`${token.gfsHost.replace(/\/$/, '')}/v1/upload`, {
+    response = await fetch(token.url, {
       method: 'POST',
       credentials: 'omit',
       body: form,
@@ -185,6 +179,8 @@ export async function uploadToGFS(token: Pick<GFSUploadToken, 'gfsHost' | 'polic
     throw new ApiError(0, '图片上传连接失败或超时，请重试')
   }
   if (!response.ok) throw new ApiError(0, '图片上传失败，请重试')
+
+  if (token.provider === 'oss') return token.fields.key
 
   // JSON.parse 会舍入大整数。在解析前只给 val 的十进制数字加引号。
   // 先匹配完整的 JSON 字符串，避免误改消息文字里的内容。

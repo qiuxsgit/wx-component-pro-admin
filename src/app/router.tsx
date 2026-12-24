@@ -47,6 +47,8 @@ const AIAgentAssetPage = lazy(() => import('@/features/platform/AIAgentAssetPage
   .then(({ AIAgentAssetPage }) => ({ default: AIAgentAssetPage })))
 const AIAgentPage = lazy(() => import('@/features/platform/AIAgentPage')
   .then(({ AIAgentPage }) => ({ default: AIAgentPage })))
+const FileStoragePage = lazy(() => import('@/features/platform/FileStoragePage')
+  .then(({ FileStoragePage }) => ({ default: FileStoragePage })))
 const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettingsPage')
   .then(({ SystemSettingsPage }) => ({ default: SystemSettingsPage })))
 const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
@@ -168,6 +170,7 @@ export function AppRoutes() {
           <Route path="platform/templates" element={<TemplatesPage />} />
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
+          <Route path="platform/file-storage" element={<FileStoragePage />} />
           <Route path="platform/settings" element={<SystemSettingsPage />} />
           <Route path="platform/ai-agent" element={<AIAgentPage />} />
           <Route path="platform/ai-models" element={<Navigate to="/platform/ai-model-prices" replace />} />

@@ -479,6 +479,7 @@ describe('平台设置入口', () => {
   it.each([
     ['/platform/mcp-tokens', 'MCP 令牌'],
     ['/platform/settings', '系统设置'],
+    ['/platform/file-storage', '文件存储'],
     ['/platform/public-site', '官网设置'],
   ])('进入 %s 时选中平台设置下的所属菜单', async (path, title) => {
     stubApi({
@@ -486,6 +487,7 @@ describe('平台设置入口', () => {
       '/auth/me': { username: 'ops', role: 'admin' },
       '/authorizers': { items: [] },
       '/platform/system-settings': { items: [] },
+      '/platform/file-storage': { configured: false },
       '/platform/mcp-tokens': { items: [] },
       '/platform/public-site': { console_url: '', platform_name: '', icon_url: null, icon_file_id: '' },
     })

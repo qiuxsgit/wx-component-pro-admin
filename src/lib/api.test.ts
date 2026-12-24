@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { API_BASE, ApiError, apiGet, apiGetImage, apiPost, setSessionHandlers, toQuery, uploadToGFS } from './api'
+import { API_BASE, ApiError, apiGet, apiGetImage, apiPost, setSessionHandlers, toQuery, uploadFile } from './api'
 
 /** 造一个 fetch 桩，返回给定信封。服务端 HTTP 状态恒 200，这里默认也如此。 */
 function stubEnvelope(envelope: unknown, httpStatus = 200) {
@@ -178,10 +178,10 @@ describe('toQuery', () => {
   })
 })
 
-describe('GFS 直传', () => {
+describe('文件直传', () => {
   const token = {
-    gfsHost: 'https://gfs.example.com/',
-    policyData: { appId: 'wxcp', policy: 'policy', signature: 'signature', timestamp: 10, expire: 20, nonce: 'nonce' },
+    provider: 'gfs' as const, url: 'https://gfs.example.com/v1/upload', ticket: 'fixture',
+    fields: { appId: 'wxcp', policy: 'policy', signature: 'signature', timestamp: '10', expire: '20', nonce: 'nonce' },
   }
 
   it.each(['9007199254740993', '"9007199254740993"'])('无损读取 GFS 文件标识 %s', async (literal) => {
@@ -191,7 +191,7 @@ describe('GFS 直传', () => {
     vi.stubGlobal('fetch', spy)
     const file = new File(['png'], 'brand.png', { type: 'image/png' })
 
-    await expect(uploadToGFS(token, file)).resolves.toBe('9007199254740993')
+    await expect(uploadFile(token, file)).resolves.toBe('9007199254740993')
 
     const [url, init] = spy.mock.calls[0]
     expect(url).toBe('https://gfs.example.com/v1/upload')
@@ -201,4 +201,17 @@ describe('GFS 直传', () => {
       file, appId: 'wxcp', policy: 'policy', signature: 'signature', timestamp: '10', expire: '20', nonce: 'nonce',
     })
   })
+})
+
+it('OSS 直传使用签发字段，文件最后提交，204 空响应返回对象键', async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const file = new File(['png'], 'brand.png', { type: 'image/png' })
+  const fields = { key: 'wxcp/icon.png', policy: 'policy', 'x-oss-signature': 'signed' }
+  const result = await uploadFile({ provider: 'oss', url: 'https://files.example.com', ticket: 'test', fields }, file)
+  expect(result).toBe(fields.key)
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe('https://files.example.com')
+  expect(init.credentials).toBe('omit')
+  expect([...(init.body as FormData).keys()]).toEqual([...Object.keys(fields), 'file'])
 })

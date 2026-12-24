@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, toQuery, uploadToGFS } from './api'
+import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, errorMessage, toQuery, uploadFile } from './api'
 import type {
   AIAgent,
   AIAgentInput,
@@ -43,7 +43,8 @@ import type {
   Domains,
   EndpointSaveResult,
   EndpointSecretResult,
-  GFSUploadToken,
+  FileStorage,
+  UploadForm,
   HistoryVersion,
   MCPToken,
   MCPTokenCreateInput,
@@ -97,6 +98,7 @@ export const qk = {
   platformDashboard: ['platform', 'dashboard'] as const,
   platformSettings: ['platform', 'settings'] as const,
   systemSettings: ['platform', 'system-settings'] as const,
+  fileStorage: ['platform', 'file-storage'] as const,
   aiBilling: ['platform', 'ai-model-prices', 'billing'] as const,
   aiImageModel: ['platform', 'ai-model-prices', 'image-model'] as const,
   aiAgents: ['platform', 'ai-agents'] as const,
@@ -356,7 +358,7 @@ export function useSaveSystemSetting() {
       if (key === 'tenant_quota_default' || key === 'sms_daily_limit') {
         void qc.invalidateQueries({ queryKey: qk.platformSettings })
       }
-      if (key === 'platform_name' || key === 'user_auth_public_origins' || key === 'console_origin' || key === 'project_mcp_origin' || key.startsWith('gfs_')) {
+      if (key === 'platform_name' || key === 'user_auth_public_origins' || key === 'console_origin' || key === 'project_mcp_origin') {
         void qc.invalidateQueries({ queryKey: qk.publicSite })
         void qc.invalidateQueries({ queryKey: qk.publicSiteBrand })
       }
@@ -364,11 +366,51 @@ export function useSaveSystemSetting() {
   })
 }
 
+const FILE_STORAGE_PATH = '/platform/file-storage'
+
+export function useFileStorage() {
+  return useQuery({
+    queryKey: qk.fileStorage,
+    queryFn: ({ signal }) => apiGet<FileStorage>(FILE_STORAGE_PATH, { signal }),
+  })
+}
+
+export function useSaveFileStorage() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: FileStorage) => apiPut<FileStorage>(FILE_STORAGE_PATH, body),
+    gcTime: 0,
+    onSuccess: (data) => {
+      qc.setQueryData(qk.fileStorage, data)
+      for (const queryKey of [qk.publicSite, qk.publicSiteBrand, qk.siteCases]) {
+        void qc.invalidateQueries({ queryKey })
+      }
+    },
+  })
+}
+
+function uploadRequest(file: File) {
+  return { name: file.name, size: file.size, content_type: file.type }
+}
+
+export async function testStorage(config: FileStorage, file: File) {
+  const path = FILE_STORAGE_PATH + '/test'
+  const token = await apiPost<UploadForm>(path, { config, request: uploadRequest(file) })
+  const key = await uploadFile(token, file)
+  try {
+    return await apiPost<{ url: string; internal: boolean | null }>(path, { config, receipt: { ticket: token.ticket, key } })
+  } catch (error) {
+    const hint = config.provider === 'oss' && config.internal ? '请检查服务商能否访问该地域的 OSS 内网端点。' : ''
+    throw new Error(`客户端直传成功，服务端未完成文件核验。${errorMessage(error)}。${hint}`, { cause: error })
+  }
+}
+
 const PUBLIC_SITE_PATH = '/platform/public-site'
 
 export function usePublicSite() {
   return useQuery({
     queryKey: qk.publicSiteBrand,
+    refetchInterval: 240_000,
     queryFn: ({ signal }) => apiGetPublicSite(signal),
   })
 }
@@ -376,6 +418,7 @@ export function usePublicSite() {
 export function usePublicSiteSettings() {
   return useQuery({
     queryKey: qk.publicSite,
+    refetchInterval: 240_000,
     queryFn: ({ signal }) => apiGet<PublicSiteSettings>(PUBLIC_SITE_PATH, { signal }),
   })
 }
@@ -400,6 +443,7 @@ const CASES_PATH = PUBLIC_SITE_PATH + '/cases'
 export function useSiteCases() {
   return useQuery({
     queryKey: qk.siteCases,
+    refetchInterval: 240_000,
     queryFn: ({ signal }) => apiGet<{ items: SiteCase[] }>(CASES_PATH, { signal }),
   })
 }
@@ -439,11 +483,11 @@ export function useOrderSiteCases() {
 export function useUploadPublicSiteImage(purpose: 'icon' | 'wechat_qrcode' | 'police_icon' | 'case_screenshot' | 'case_qrcode') {
   return useMutation({
     mutationFn: async (file: File) => {
-      const format = file.type.slice('image/'.length)
-      const query = purpose === 'icon' ? '' : `?purpose=${purpose}&format=${format}`
-      const token = await apiPost<GFSUploadToken>(`${PUBLIC_SITE_PATH}/upload-token${query}`)
-      const fileID = await uploadToGFS(token, file)
-      return { fileID, ticket: token.upload_ticket }
+      const query = `?purpose=${purpose}`
+      const token = await apiPost<UploadForm>(`${PUBLIC_SITE_PATH}/upload-token${query}`, uploadRequest(file))
+      const key = await uploadFile(token, file)
+      const { file_id } = await apiPost<{ file_id: string }>(`${PUBLIC_SITE_PATH}/upload-confirm${query}`, { key, ticket: token.ticket })
+      return { fileID: file_id, ticket: token.ticket }
     },
   })
 }

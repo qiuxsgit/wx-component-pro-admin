@@ -55,8 +55,6 @@ export function systemSettingSchema(key: string) {
     }), '请填写逗号分隔的主机名，不含协议、端口或路径')
   } else if (['console_origin', 'oa_console_origin', 'project_mcp_origin', 'oa_auth_origin'].includes(key)) {
     value = url.refine(input => validOrigin(input, key), '请填写有效的 HTTPS 根地址，不含路径、用户名、查询参数或片段')
-  } else if (key === 'gfs_url') {
-    value = url
   } else if (key === 'platform_base_url') {
     value = url.refine((input) => {
       if (input === '') return true

@@ -36,11 +36,15 @@ function setup({ site = {}, cases = [] as SiteCase[], fail = 0, failUpload = 0 }
   vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 32, height: 32, close: vi.fn() })))
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
+    if (path.includes('/upload-confirm')) {
+      const { key } = JSON.parse(String(init?.body))
+      return Response.json({ code: 200, data: { file_id: key } })
+    }
     if (path.includes('/upload-token')) {
       tokens.push(path)
       return Response.json({ code: 200, data: {
-        gfsHost: 'https://gfs.example.com', upload_ticket: 'ticket-' + tokens.length,
-        policyData: { appId: 'app', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
+        provider: 'gfs', url: 'https://gfs.example.com/v1/upload', ticket: 'ticket-' + tokens.length,
+        fields: { appId: 'app', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
       } })
     }
     if (path === 'https://gfs.example.com/v1/upload') {
@@ -139,7 +143,7 @@ it('公安编号和图标成组保存，拖放、撤销、错误图片和过期�
   expect(await screen.findByText('保存没有成功')).toBeVisible()
   await click('保存备案信息')
   expect(await screen.findByText('备案信息已保存')).toBeVisible()
-  expect(tokens).toEqual(Array(2).fill(sitePath + '/upload-token?purpose=police_icon&format=png'))
+  expect(tokens).toEqual(Array(2).fill(sitePath + '/upload-token?purpose=police_icon'))
   expect(writes[1].body).toEqual({
     police_number: '公安示例', police_icon_file_id: '9007199254741002', police_icon_upload_ticket: 'ticket-2',
   })
@@ -168,7 +172,7 @@ it('空列表回官网首页，添加案例需填写名称、简介、截图，�
   await click('保存案例')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(tokens.map(path => path.split('?')[1])).toEqual([
-    'purpose=case_screenshot&format=webp', 'purpose=case_screenshot&format=png', 'purpose=case_qrcode&format=jpeg',
+    'purpose=case_screenshot', 'purpose=case_screenshot', 'purpose=case_qrcode',
   ])
   expect(writes).toEqual([{ path: casesPath, method: 'POST', body: {
     name: '新案例', description: '介绍', label: '',

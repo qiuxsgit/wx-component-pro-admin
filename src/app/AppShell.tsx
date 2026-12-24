@@ -45,6 +45,7 @@ const navigation: MenuGroup[] = [
   ] },
   { label: '平台设置', icon: Settings, links: [
     { to: '/platform/settings', label: '系统设置' },
+    { to: '/platform/file-storage', label: '文件存储' },
     { to: '/platform/public-site', label: '官网设置' },
     { to: '/platform/sms-providers', label: '短信供应商' },
     { to: '/platform/mcp-tokens', label: 'MCP 令牌' },

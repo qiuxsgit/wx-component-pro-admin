@@ -23,10 +23,6 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
     if (path.endsWith('/platform/system-settings/tenant_quota_default')) return update(String(init?.body))
-    if (path.endsWith('/platform/system-settings/gfs_app_secret')) {
-      expect(JSON.parse(String(init?.body))).toEqual({ remark: '新备注' })
-      return Response.json({ code: 200, data: { ...secret, remark: '新备注' } })
-    }
     const data = path.endsWith('/setup/status') ? { initialized: true }
       : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
       : path.endsWith('/authorizers') ? { items: [] }
@@ -60,13 +56,7 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   expect(update).toHaveBeenLastCalledWith('{"value":"0","remark":""}')
   expect(screen.getByRole('cell', { name: '0' })).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: '编辑GFS 应用密钥' }))
-  const secretDialog = within(screen.getByRole('dialog'))
-  expect(secretDialog.getByLabelText('配置值')).toHaveValue('')
-  await user.clear(secretDialog.getByLabelText('备注'))
-  await user.type(secretDialog.getByLabelText('备注'), '新备注')
-  await user.click(secretDialog.getByRole('button', { name: '保存' }))
-  expect(await screen.findByText('已保存GFS 应用密钥')).toBeInTheDocument()
+  expect(screen.queryByText(/GFS|gfs_/)).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: '编辑平台对外访问地址' }))
   expect(within(screen.getByRole('dialog')).getByLabelText('配置值')).toHaveAccessibleDescription(/管理端 MCP/)
 })

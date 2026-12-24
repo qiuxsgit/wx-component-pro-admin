@@ -29,15 +29,19 @@ it.each([
     .mockImplementationOnce(() => new Response('{"code":0,"data":{"val":9007199254740993}}'))
     .mockImplementationOnce(() => new Response('{"code":0,"data":{"val":9007199254740995}}'))
   const policy = {
-    gfsHost: 'https://gfs.example.com',
-    policyData: { appId: 'wxcp', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
+    provider: 'gfs', url: 'https://gfs.example.com/v1/upload',
+    fields: { appId: 'wxcp', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
   }
   let issued = 0
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
-    if (path.endsWith('/upload-token')) {
+    if (path.includes('/upload-confirm')) {
+      const { key } = JSON.parse(String(init?.body))
+      return Response.json({ code: 200, data: { file_id: key } })
+    }
+    if (path.includes('/upload-token')) {
       issued += 1
-      return Response.json({ code: 200, data: { ...policy, upload_ticket: `upload-ticket-${issued}` } })
+      return Response.json({ code: 200, data: { ...policy, ticket: `upload-ticket-${issued}` } })
     }
     if (path.endsWith('/v1/upload')) return direct()
     if (init?.method === 'PUT') return update(String(init.body))
@@ -75,11 +79,15 @@ it('同时保存平台图标和公众号二维码，清除二维码时保留其�
   let count = 0
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input)
+    if (path.includes('/upload-confirm')) {
+      const { key } = JSON.parse(String(init?.body))
+      return Response.json({ code: 200, data: { file_id: key } })
+    }
     if (path.includes('/upload-token')) {
       requests.push(path)
       return Response.json({ code: 200, data: {
-        gfsHost: 'https://gfs.example.com', upload_ticket: 'ticket-' + requests.length,
-        policyData: { appId: 'app', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
+        provider: 'gfs', url: 'https://gfs.example.com/v1/upload', ticket: 'ticket-' + requests.length,
+        fields: { appId: 'app', policy: 'policy', signature: 'signed', timestamp: 1, nonce: 'nonce' },
       } })
     }
     if (path.endsWith('/v1/upload')) return new Response('{"code":0,"data":{"val":900719925474099' + (++count) + '}}')
@@ -99,7 +107,7 @@ it('同时保存平台图标和公众号二维码，清除二维码时保留其�
   expect(screen.getByAltText('公众号二维码')).toHaveAttribute('src', 'blob:qr.jpg')
   await user.click(screen.getByRole('button', { name: '保存官网设置' }))
   expect(await screen.findByText('已保存')).toBeInTheDocument()
-  expect(requests[1]).toContain('purpose=wechat_qrcode&format=jpeg')
+  expect(requests[1]).toContain('purpose=wechat_qrcode')
   expect(updates[0]).toEqual({
     icon_file_id: '9007199254740991', icon_upload_ticket: 'ticket-1',
     wechat_name: '示例', wechat_guide: '欢迎关注', wechat_qrcode_file_id: '9007199254740992', wechat_qrcode_upload_ticket: 'ticket-2',

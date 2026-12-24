@@ -631,17 +631,25 @@ export interface SiteCaseSave {
   qrcode: SiteUpload | null
 }
 
-export interface GFSUploadToken {
-  gfsHost: string
-  policyData: {
-    appId: string
-    policy: string
-    signature: string
-    timestamp: number
-    expire?: number
-    nonce: string
-  }
-  upload_ticket: string
+export type FileStorage = {
+  provider: 'gfs' | 'oss'
+  configured?: boolean
+  url?: string
+  app_id?: string
+  secret?: string
+  region?: string
+  bucket?: string
+  access_key_id?: string
+  domain?: string
+  prefix?: string
+  internal?: boolean
+}
+
+export interface UploadForm {
+  provider: FileStorage['provider']
+  url: string
+  fields: Record<string, string>
+  ticket: string
 }
 
 export interface SmsProvidersUpdate {
