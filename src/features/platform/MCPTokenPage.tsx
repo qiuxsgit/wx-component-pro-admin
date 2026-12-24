@@ -18,8 +18,8 @@ import { useCreateMCPToken, useMCPTokens, useRevokeMCPToken } from '@/lib/querie
 import type { MCPPermission, MCPToken } from '@/lib/types'
 
 const permissions: { bit: MCPPermission; label: string }[] = [
-  { bit: 1, label: '读取 Agent 配置' },
-  { bit: 2, label: '写入 Agent 配置' },
+  { bit: 1, label: '读取 Agent 和模型配置' },
+  { bit: 2, label: '写入 Agent 和模型配置' },
   { bit: 4, label: '删除未引用的提示词' },
 ]
 const states = {
@@ -72,7 +72,7 @@ export function MCPTokenPage() {
   return <>
     <PageHeader
       title="MCP 令牌"
-      description="用于访问平台 MCP。当前仅支持 Agent 配置与提示词管理，以及查询模型和提供商。"
+      description="平台 MCP 可管理 Agent、提示词、模型定价与全局生图模型。写入权限可修改价格和计费倍率。"
       actions={<Button onClick={() => open({ kind: 'issue' })}><KeyRound />签发令牌</Button>}
     />
     {query.isPending && <Skeleton className="h-32" />}
