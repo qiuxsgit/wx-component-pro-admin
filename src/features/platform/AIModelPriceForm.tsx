@@ -163,6 +163,7 @@ function PriceForm({ models, version, onSaved }: {
   const nextTier = useRef(tiers.length)
   const save = useSaveAIModelPrice()
   const selectedModel = models.find(model => model.id === modelId)
+  const countOnly = selectedModel?.image_adapter === 'toapis'
   const trialAmount = selectedModel && priceTrial(rates, meter, meter === 'image_count' ? { input: 0, output: 1 } : trial, selectedModel.markup)
 
   function rateInput(source: AIPriceRates) {
@@ -239,7 +240,7 @@ function PriceForm({ models, version, onSaved }: {
             <div className="space-y-1"><Label htmlFor={id + 'meter'}>计量方式</Label>
               <select id={id + 'meter'} className={aiSelectClass} value={meter}
                 onChange={(event) => { setMeter(event.target.value as AIPriceMeter); setTiers([]) }}>
-                {meters.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+                {meters.map(item => <option disabled={countOnly && item.value === 'image_token'} key={item.value} value={item.value}>{item.label}</option>)}
               </select></div>
             <div className="space-y-1"><Label htmlFor={id + 'rated'}>计价时点</Label>
               <select id={id + 'rated'} className={aiSelectClass} value={ratedAt} onChange={(event) => setRatedAt(event.target.value as AIPriceTiming)}>
@@ -316,7 +317,8 @@ function PriceForm({ models, version, onSaved }: {
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild><Button type="button" variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
-          <Button type="submit" disabled={save.isPending}>保存版本</Button>
+          {countOnly && meter === 'image_token' && <p className="text-sm text-bad">ToAPIs 生图仅支持按张计费。</p>}
+          <Button type="submit" disabled={save.isPending || (countOnly && meter === 'image_token')}>保存版本</Button>
         </DialogFooter>
       </form>
     </DialogContent>

@@ -671,17 +671,12 @@ export interface AIProvider {
   name: string
   base_url: string
   protocol: string
-  platform: '' | 'toapis'
   key_configured: boolean
-  webhook_secret_configured: boolean
   references: number
 }
 
 export type AIProviderInput = Pick<AIProvider, 'name' | 'base_url' | 'protocol'> & {
   api_key: string
-  platform?: '' | 'toapis'
-  webhook_secret?: string
-  clear_webhook_secret?: boolean
 }
 
 export interface AIProviderModel {
@@ -715,11 +710,15 @@ export interface AIAgentList {
   roles: { role: AIAgentRole; name: string; active_id: string | null }[]
 }
 
+export type AIImageAdapter = '' | 'openai' | 'seedream' | 'toapis'
+
 export interface AIModelBillingInput extends AIModelChoice {
+  image_adapter?: AIImageAdapter
   markup: string
 }
 
 export interface AIModel extends AIModelBillingInput {
+  image_adapter: AIImageAdapter
   id: string
   provider_name: string
 }
@@ -936,6 +935,7 @@ export interface AICreditStage {
   request_id?: string
   usage: AICreditUsage | null
   image_usage?: AICreditImageUsage
+  image_spec?: { width: number; height: number; quality: string }
   needs_review?: boolean
 }
 
@@ -953,7 +953,7 @@ export interface AICreditImageUsage {
 export interface AICreditStageUsage {
   index: number
   usage?: AICreditUsage
-  image_usage?: AICreditImageUsage
+  image_usage?: Omit<AICreditImageUsage, 'input_images'> | { output_images: number; input_images?: number }
   service_tier?: string
 }
 

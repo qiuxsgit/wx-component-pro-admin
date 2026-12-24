@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useAIImageModel, useAIModelBilling, useAIModelPrices, useDeleteAIModelPrice, useSaveAIImageModel } from '@/lib/queries'
+import { useAIImageModel, useAIProviders, useAIModelBilling, useAIModelPrices, useDeleteAIModelPrice, useSaveAIImageModel } from '@/lib/queries'
 import type { AIModel, AIPriceRange, AIPriceRates, AIPriceVersion } from '@/lib/types'
 import { AIModelPriceEditor } from './AIModelPriceForm'
 import { AIModelBillingEditor } from './AIModelBillingEditor'
@@ -88,31 +88,39 @@ function OnlinePriceDetails({ version }: { version: AIPriceVersion }) {
 
 function ImageModelEditor({ models, versions, onSaved }: { models: AIModel[]; versions: AIPriceVersion[]; onSaved: () => void }) {
   const current = useAIImageModel()
+  const providers = useAIProviders()
   const save = useSaveAIImageModel()
   const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState('')
-  const configured = current.data?.model_id
-  const choices = models.filter(model => model.id === configured || versions.some(version => version.model_id === model.id &&
-    version.enabled && version.is_current && (version.meter === 'image_count' || version.meter === 'image_token')))
+  const [draft, setDraft] = useState<string>()
+  const selected = draft ?? current.data?.model_id ?? ''
+  const choices = models.filter(model =>
+    providers.data?.items.some(provider => provider.id === model.provider_id && provider.key_configured) &&
+    ['openai', 'seedream', 'toapis'].includes(model.image_adapter) &&
+    versions.some(version => version.model_id === model.id && version.enabled && version.is_current &&
+      (version.meter === 'image_count' || (version.meter === 'image_token' && model.image_adapter !== 'toapis'))))
+  const unavailable = selected && !choices.some(model => model.id === selected)
+  const selectedModel = models.find(model => model.id === selected)
   return <Dialog open={open} onOpenChange={(next) => {
     setOpen(next)
-    if (next) { setSelected(configured ?? ''); save.reset() }
+    if (next) { setDraft(undefined); save.reset() }
   }}>
-    <DialogTrigger asChild><Button variant="outline" size="sm" disabled={current.isPending}>当前生图模型</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" size="sm" disabled={current.isPending || providers.isPending}>当前生图模型</Button></DialogTrigger>
     <DialogContent className="w-[32rem]" closeDisabled={save.isPending}>
       <DialogHeader><DialogTitle>当前生图模型</DialogTitle><DialogDescription>封面和正文插图共用一个生效的图片计费模型。</DialogDescription></DialogHeader>
       <DialogBody>
+        {providers.isError && <ErrorBanner title="加载提供商失败" error={providers.error} onRetry={() => void providers.refetch()} />}
         {current.isError && <ErrorBanner title="读取当前生图模型失败" error={current.error} onRetry={() => void current.refetch()} />}
         {save.isError && <ErrorBanner title="保存生图模型失败" error={save.error} />}
         <Label htmlFor="current-image-model">供应商与模型</Label>
-        <select id="current-image-model" className={aiSelectClass} value={selected} onChange={(event) => setSelected(event.target.value)}>
+        <select id="current-image-model" className={aiSelectClass} value={selected} onChange={(event) => setDraft(event.target.value)}>
           <option value="">停用生图</option>
+          {unavailable && <option value={selected} disabled>{selectedModel ? modelIdentifier(selectedModel) : '#' + selected}（不可用）</option>}
           {choices.map(model => <option key={model.id} value={model.id}>{modelIdentifier(model)}</option>)}
         </select>
-        {choices.length === 0 && <p className="mt-2 text-sm text-muted">配置并启用图片定价后，这里会显示可用模型。</p>}
+        {(unavailable || choices.length === 0) && <p className="mt-2 text-sm text-muted">请检查提供商密钥、生图适配器和当前生效的图片价格。</p>}
       </DialogBody>
       <DialogFooter><DialogClose asChild><Button variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
-        <Button disabled={current.isError || save.isPending} onClick={() => save.mutate(selected || null, { onSuccess: () => { setOpen(false); onSaved() } })}>保存生图模型</Button>
+        <Button disabled={!current.isSuccess || !!unavailable || save.isPending} onClick={() => save.mutate(selected || null, { onSuccess: () => { setOpen(false); onSaved() } })}>保存生图模型</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
@@ -141,7 +149,8 @@ function DeletePrice({ version, modelName, onDeleted }: { version: AIPriceVersio
   )
 }
 
-function PriceRow({ version, models, onNotice }: {
+function PriceRow({ number, version, models, onNotice }: {
+  number: number
   version: AIPriceVersion
   models: AIModel[]
   onNotice: (message: string) => void
@@ -153,6 +162,7 @@ function PriceRow({ version, models, onNotice }: {
   return (
     <>
       <TableRow>
+        <TableCell>{number}</TableCell>
         <TableCell className="px-1 text-center">
           <Button size="icon" variant="ghost" aria-expanded={expanded}
             aria-label={`${expanded ? '收起' : '展开'} ${name} ${time} 的时段`}
@@ -176,7 +186,7 @@ function PriceRow({ version, models, onNotice }: {
           <DeletePrice version={version} modelName={name} onDeleted={() => onNotice('定价版本已删除')} />
         </div></TableCell>
       </TableRow>
-      {expanded && <TableRow className="bg-bg hover:bg-bg"><TableCell colSpan={10} className="px-6 py-3">
+      {expanded && <TableRow className="bg-bg hover:bg-bg"><TableCell colSpan={11} className="px-6 py-3">
         <PriceWindows version={version} />
       </TableCell></TableRow>}
     </>
@@ -199,12 +209,14 @@ export function AIModelPricesPage() {
       {failed && <ErrorBanner title="加载模型定价失败" error={failed.error} onRetry={() => void failed.refetch()} />}
       {(models.isPending || pricing.isPending) && <Skeleton className="h-36" />}
       {items.length > 0 && <Card className="mb-4 overflow-hidden">
-        <Table aria-label="模型加价倍率"><TableHeader><TableRow><TableHead>提供商与模型</TableHead><TableHead>加价倍率</TableHead>
+        <Table aria-label="模型加价倍率"><TableHeader><TableRow><TableHead>序号</TableHead><TableHead>提供商与模型</TableHead><TableHead>生图适配器</TableHead><TableHead>加价倍率</TableHead>
           <TableHead className="text-right">操作</TableHead></TableRow></TableHeader>
-          <TableBody>{items.map(model => <TableRow key={model.id}>
+          <TableBody>{items.map((model, index) => <TableRow key={model.id}>
+            <TableCell>{index + 1}</TableCell>
             <TableCell><div>{model.model_name}</div><div className="text-xs text-muted">{model.provider_name}</div></TableCell>
+            <TableCell>{{ openai: 'OpenAI 兼容', seedream: '火山引擎 Seedream', toapis: 'ToAPIs', '': '未启用' }[model.image_adapter] ?? '未启用'}</TableCell>
             <TableCell>{model.markup}</TableCell>
-            <TableCell className="text-right"><AIModelBillingEditor item={model} onSaved={() => setNotice('加价倍率已保存')} /></TableCell>
+            <TableCell className="text-right"><AIModelBillingEditor item={model} onSaved={() => setNotice('模型配置已保存')} /></TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </Card>}
@@ -213,13 +225,13 @@ export function AIModelPricesPage() {
           <EmptyState title="暂无定价版本" />
         </div> : <Table>
           <TableHeader><TableRow>
-            <TableHead className="w-10"><span className="sr-only">时段明细</span></TableHead>
+            <TableHead>序号</TableHead><TableHead className="w-10"><span className="sr-only">时段明细</span></TableHead>
             <TableHead>模型</TableHead><TableHead className="whitespace-nowrap">生效时间（北京时间）</TableHead>
             <RateHeaders />
             <TableHead>计量方式</TableHead><TableHead>启用</TableHead><TableHead>备注</TableHead><TableHead className="text-right">操作</TableHead>
           </TableRow></TableHeader>
-          <TableBody>{pricing.data.items.map((version) => (
-            <PriceRow key={version.id} version={version} models={items} onNotice={setNotice} />
+          <TableBody>{pricing.data.items.map((version, index) => (
+            <PriceRow key={version.id} number={index + 1} version={version} models={items} onNotice={setNotice} />
           ))}</TableBody>
         </Table>}
       </Card>}

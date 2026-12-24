@@ -1200,8 +1200,8 @@ export function useAdjustAICredits(id: string) {
 export function useReconcileAICredits(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ entry, usage, reason }: { entry: string; usage: AICreditStageUsage[]; reason: string }) =>
-      apiPost<null>(aiCreditsPath(id) + '/' + encodeURIComponent(entry) + '/reconcile', { usage, reason }),
+    mutationFn: ({ entry, ...body }: { entry: string; reason: string } & ({ usage: AICreditStageUsage[] } | { release: true })) =>
+      apiPost<null>(aiCreditsPath(id) + '/' + encodeURIComponent(entry) + '/reconcile', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCredits(id) }),
   })
 }

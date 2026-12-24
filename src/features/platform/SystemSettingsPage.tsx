@@ -37,7 +37,6 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   user_auth_redirect_hosts: { label: '授权回跳主机', help: '留空跟随微信工作台。需要单独指定时填写完整主机列表，用英文逗号分隔。首项用于扫码回调，不含协议、端口或路径。' },
   project_mcp_origin: { label: '个人 MCP 来源', help: '留空跟随微信工作台。独立提供个人 MCP 时填写 HTTPS 根地址，不含 /api/v1/mcp。' },
   platform_base_url: { label: '平台对外访问地址', help: '填写管理端对外访问地址，包含协议和非默认端口。管理端 MCP 用它校验请求来源，留空将停用该入口。' },
-  toapis_callback_url: { label: 'ToAPIs 回调地址', help: '填写完整的 HTTPS 回调地址，协议、域名和端口须与 ToAPIs Token 的默认回调地址一致。留空时使用平台 HTTPS 地址加 /callback/toapis。' },
 }
 
 function SettingEditor({ item, onStart, onSaved }: {
@@ -140,6 +139,7 @@ function SettingValue({ item }: { item: SystemSetting }) {
 
 export function SystemSettingsPage() {
   const settings = useSystemSettings()
+  const items = settings.data?.items.filter(item => item.key !== 'toapis_callback_url')
   const [savedName, setSavedName] = useState('')
 
   return (
@@ -149,8 +149,8 @@ export function SystemSettingsPage() {
         <ErrorBanner title="系统设置加载失败" error={settings.error} onRetry={() => void settings.refetch()} />
       ) : null}
       {settings.isPending ? <Skeleton className="h-52 w-full" /> : null}
-      {settings.data?.items.length === 0 ? <EmptyState title="暂无可编辑的系统设置" /> : null}
-      {settings.data?.items.length ? (
+      {items?.length === 0 ? <EmptyState title="暂无可编辑的系统设置" /> : null}
+      {items?.length ? (
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
           <Table className="min-w-[34rem]">
             <TableHeader className="bg-raised">
@@ -162,7 +162,7 @@ export function SystemSettingsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {settings.data.items.map((item) => (
+              {items.map((item) => (
                 <TableRow key={item.key}>
                   <TableCell className="px-4">
                     <div className="font-medium">{settingDetails[item.key]?.label ?? item.key}</div>

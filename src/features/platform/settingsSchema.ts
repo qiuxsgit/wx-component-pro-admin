@@ -57,13 +57,6 @@ export function systemSettingSchema(key: string) {
     value = url.refine(input => validOrigin(input, key), '请填写有效的 HTTPS 根地址，不含路径、用户名、查询参数或片段')
   } else if (key === 'gfs_url') {
     value = url
-  } else if (key === 'toapis_callback_url') {
-    value = value.refine((input) => {
-      if (!input) return true
-      const parsed = URL.parse(input)
-      return parsed?.protocol === 'https:' && parsed.username === '' && parsed.password === '' &&
-        !parsed.hostname.includes('*') && !/[#\s\\]/.test(input) && [...input].length <= 1024
-    }, '请输入有效的 ToAPIs HTTPS 回调地址，最多 1024 个字符')
   } else if (key === 'platform_base_url') {
     value = url.refine((input) => {
       if (input === '') return true

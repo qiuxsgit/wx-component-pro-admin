@@ -37,9 +37,11 @@ it('展开当前时段并新增独立的模型定价版本', async () => {
   render(<Providers><AppRoutes /></Providers>)
   expect(await screen.findByRole('heading', { name: 'AI 模型定价' })).toBeInTheDocument()
   const billing = within(await screen.findByRole('table', { name: '模型加价倍率' }))
+  expect(billing.getAllByRole('columnheader')[0]).toHaveTextContent('序号')
+  expect(billing.getByRole('columnheader', { name: '生图适配器' })).toBeInTheDocument()
   expect(billing.queryByRole('columnheader', { name: '输入 Token 上限' })).not.toBeInTheDocument()
   expect(billing.queryByRole('columnheader', { name: '输出 Token 上限' })).not.toBeInTheDocument()
-  await user.click(billing.getByRole('button', { name: '编辑倍率' }))
+  await user.click(billing.getByRole('button', { name: '编辑模型' }))
   const billingDialog = within(screen.getByRole('dialog'))
   expect(billingDialog.getByLabelText('加价倍率')).toHaveValue('1.5')
   expect(billingDialog.queryByLabelText('输出上限参数')).not.toBeInTheDocument()
@@ -124,4 +126,113 @@ it('将旧版定价转换为通用计费档时保留峰谷价格', async () => {
     tiers: [offPeak, { ...peak, weekdays: 31, start_min: 540, end_min: 720 }],
   })
   expect(saved.tiers.every((tier: { service_tier?: string }) => !tier.service_tier)).toBe(true)
+})
+
+const imageModel = { id: '9007199254740993', provider_id: '1', provider_name: '网关', model: 'photo', model_name: 'photo', image_adapter: 'toapis', markup: '1.00' }
+
+function renderPricing(models = [imageModel], versions: object[] = [], failCurrent = false) {
+  const save = vi.fn()
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path.endsWith('/image-model') && failCurrent) {
+      failCurrent = false
+      return Response.json({ code: 502, message: '读取失败' })
+    }
+    if (init?.method === 'PUT') save(JSON.parse(String(init.body)))
+    if (path.endsWith('/1/models')) return Response.json({ code: 502, message: '无模型目录' })
+    const data = path.endsWith('/setup/status') ? { initialized: true }
+      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
+      : path.endsWith('/ai-model-prices/billing') ? { items: models }
+      : path.endsWith('/ai-providers') ? { items: [{ id: '1', name: '网关', key_configured: true }, { id: '2', name: '备用', key_configured: false }] }
+      : path.endsWith('/image-model') ? { model_id: imageModel.id }
+      : { items: versions }
+    return Response.json({ code: 200, data })
+  })
+  window.history.pushState({}, '', '/platform/ai-model-prices')
+  render(<Providers><AppRoutes /></Providers>)
+  return save
+}
+
+it('目录失败时可手填上游模型 ID 并配置生图适配器', async () => {
+  const user = userEvent.setup()
+  const save = renderPricing([])
+  await user.click(await screen.findByRole('button', { name: '配置计费模型' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.selectOptions(dialog.getByLabelText('提供商'), await dialog.findByRole('option', { name: '网关' }))
+  await dialog.findByText('加载模型列表失败')
+  await user.click(dialog.getByLabelText('手动输入模型 ID'))
+  await user.type(dialog.getByLabelText('模型 ID'), ' photo ')
+  expect(dialog.getByLabelText('生图适配器')).toHaveValue('')
+  await user.selectOptions(dialog.getByLabelText('生图适配器'), 'toapis')
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(save).toHaveBeenCalledWith({ provider_id: '1', model: 'photo', model_name: 'photo', image_adapter: 'toapis', markup: '1.00' })
+})
+
+it('只改倍率时保留适配器，ToAPIs 仅可使用按张生图价格', async () => {
+  const user = userEvent.setup()
+  const save = renderPricing()
+  await user.click(await screen.findByRole('button', { name: '编辑模型' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByLabelText('生图适配器')).toHaveValue('toapis')
+  fireEvent.change(dialog.getByLabelText('加价倍率'), { target: { value: '2' } })
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ image_adapter: 'toapis', markup: '2' }))
+  await user.click(await screen.findByRole('button', { name: '新建版本' }))
+  await user.selectOptions(screen.getByLabelText('模型'), imageModel.id)
+  expect(screen.getByRole('option', { name: '图片按 Token' })).toBeDisabled()
+  expect(screen.getByRole('option', { name: '图片按张' })).toBeEnabled()
+})
+
+it('全局选择仅允许连接、适配器和价格匹配的模型，失效的当前值须显式停用', async () => {
+  const user = userEvent.setup()
+  const models = [imageModel, ...['openai', 'seedream', 'toapis', '', 'unknown', 'openai', 'openai', 'openai'].map((image_adapter, i) =>
+    ({ ...imageModel, image_adapter, id: String(i), model: 'm' + i, provider_id: i === 5 ? '2' : '1' }))]
+  const versions = models.map(({ id }) => ({
+    id, model_id: id, meter: id === '0' || id === imageModel.id ? 'image_token' : 'image_count', enabled: id !== '6',
+    is_current: id !== '7', effective_at: '2026-12-01T00:00:00Z', windows: [],
+  }))
+  const save = renderPricing(models, versions)
+  await user.click(await screen.findByRole('button', { name: '当前生图模型' }))
+  const select = screen.getByLabelText('供应商与模型') as HTMLSelectElement
+  expect(select).toHaveValue(imageModel.id)
+  expect(select.selectedOptions[0]).toBeDisabled()
+  expect(Array.from(select.options).filter(option => !option.disabled).map(option => option.value)).toEqual(['', '0', '1', '2'])
+  const submit = screen.getByRole('button', { name: '保存生图模型' })
+  expect(submit).toBeDisabled()
+  await user.selectOptions(select, '')
+  await user.click(submit)
+  expect(save).toHaveBeenCalledWith({ model_id: null })
+})
+
+it('重试读取当前生图模型后显示真实选择，不误停用', async () => {
+  const user = userEvent.setup()
+  renderPricing([imageModel], [{
+    id: '1', model_id: imageModel.id, meter: 'image_count', enabled: true,
+    is_current: true, effective_at: '2026-12-01T00:00:00Z', windows: [],
+  }], true)
+  await user.click(await screen.findByRole('button', { name: '当前生图模型' }))
+  await user.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByDisplayValue('网关 · photo')).toHaveValue(imageModel.id)
+})
+
+it('手填已有提供商和模型 ID 时，未选择适配器就不覆盖原值', async () => {
+  const user = userEvent.setup()
+  const save = renderPricing()
+  await user.click(await screen.findByRole('button', { name: '配置计费模型' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.click(dialog.getByLabelText('手动输入模型 ID'))
+  await user.selectOptions(dialog.getByLabelText('提供商'), await dialog.findByRole('option', { name: '网关' }))
+  await user.type(dialog.getByLabelText('模型 ID'), imageModel.model)
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(save).toHaveBeenCalledWith({ provider_id: '1', model: 'photo', model_name: 'photo', markup: '1.00' })
+})
+
+it('编辑已有模型时可以显式停用生图', async () => {
+  const user = userEvent.setup()
+  const save = renderPricing()
+  await user.click(await screen.findByRole('button', { name: '编辑模型' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.selectOptions(dialog.getByLabelText('生图适配器'), '')
+  await user.click(dialog.getByRole('button', { name: '保存' }))
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ image_adapter: '' }))
 })

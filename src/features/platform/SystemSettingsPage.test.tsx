@@ -39,7 +39,7 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   window.history.pushState({}, '', '/platform/settings')
   render(<Providers><AppRoutes /></Providers>)
   await user.click(await screen.findByRole('button', { name: '编辑默认租户额度' }))
-  expect(screen.getByText('ToAPIs 回调地址')).toBeInTheDocument()
+  expect(screen.queryByText(/ToAPIs 回调地址|toapis_callback_url/)).not.toBeInTheDocument()
   for (const label of ['官网来源', '公众号网页授权地址', '微信工作台地址', '公众号工作台地址', '授权回跳主机', '个人 MCP 来源']) expect(screen.getByText(label)).toBeInTheDocument()
   const dialog = within(screen.getByRole('dialog'))
   const value = dialog.getByLabelText('配置值')

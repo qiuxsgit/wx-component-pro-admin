@@ -46,10 +46,8 @@ Browser ──> Nginx (one domain, HTTPS)
              ├── /api/admin/v1/*   proxy → server
              ├── /api/public/v1/site  proxy → server (public branding)
              ├── /mcp              proxy → server (platform MCP)
-             ├── /callback/toapis  proxy → server (image jobs)
              ├── /wx/*             proxy → server (public, WeChat callbacks)
-             ├── /inner/*          proxy → server (intranet sources only)
-             └── /ops/*            proxy → server (rate-limited, called by scheduled jobs)
+             └── /inner/*          proxy → server (intranet sources only)
 ```
 
 Same origin means the frontend needs no CORS, and the session is an `HttpOnly` cookie instead of a JWT in localStorage, so XSS cannot read it. The server does not serve static files and does not use `embed`; changing a line of frontend code does not require rebuilding the server.
@@ -57,8 +55,6 @@ Same origin means the frontend needs no CORS, and the session is an `HttpOnly` c
 The key Nginx directives are below. The complete server block (certificates, upstream, traffic draining) is in section 6 of the workspace [`docs/deployment.md`](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/master/docs/deployment.md).
 
 ```nginx
-# inside the http block (not allowed inside server)
-limit_req_zone $binary_remote_addr zone=ops:1m rate=6r/m;
 
 # inside the server block
 server_name wxcp.example.com;
@@ -97,10 +93,6 @@ location = /mcp {
     proxy_pass http://127.0.0.1:8080;
 }
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
-location = /callback/toapis {
-    client_max_body_size 256k;
-    proxy_pass http://127.0.0.1:8080;
-}
 
 # The intranet API has no authentication; allow only the downstream services' networks
 location /inner/ {
@@ -109,18 +101,11 @@ location /inner/ {
     proxy_pass http://127.0.0.1:8080;
 }
 
-# Ops API. Currently only POST /ops/token-audit/prune (prunes token audit records), called once a day.
-# It must be reachable from the internet and relies on OPS_TOKEN, so add rate limiting; restrict the source too if the job's egress IP is fixed.
-location /ops/ {
-    limit_req zone=ops burst=3 nodelay;
-    # allow 203.0.113.7;   # egress IP of the scheduled job
-    # deny  all;
-    proxy_pass http://127.0.0.1:8080;
-}
+# Keep operations endpoints on the private network.
+location /ops/ { return 404; }
 ```
 
 - **Why overwrite `X-Forwarded-For`**: the server takes the leftmost entry of this header as the client IP, and the admin login failure rate limit is keyed on that IP. With the append form, a client can forge the leftmost entry and bypass the limit.
-- **When the server has no `OPS_TOKEN`, the `/ops` group is not registered** and this location returns 404. That is intended, not a misconfiguration.
 
 ## Build and deploy
 
@@ -170,7 +155,7 @@ docker run -d --name wxcp-admin \
 
 The image serves `dist/` with Nginx on port 80. The config template is `docker/nginx.conf.template`:
 
-- `/api/admin/v1/`, `/api/public/v1/site`, `/mcp`, `/callback/toapis` and `/wx/` are proxied to `API_UPSTREAM`, default `http://server:8080`.
+- `/api/admin/v1/`, `/api/public/v1/site`, `/mcp` and `/wx/` are proxied to `API_UPSTREAM`, default `http://server:8080`.
 - `/inner/` and `/ops/` return 404. Downstream services and scheduled jobs must reach the server directly on the intranet.
 - The container serves plain HTTP only; put an HTTPS terminator in front. That layer must overwrite the client address with `proxy_set_header X-Forwarded-For $remote_addr;`: the container's own Nginx appends to this header, so if the outer layer also appends, clients can forge the leftmost entry.
 

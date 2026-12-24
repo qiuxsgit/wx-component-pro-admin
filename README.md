@@ -46,10 +46,8 @@ VITE_DEV_API_TARGET=http://10.0.0.5:8080 npm run dev
             ├── /api/admin/v1/*   反代 → 服务端
             ├── /api/public/v1/site  反代 → 服务端（公开品牌配置）
             ├── /mcp              反代 → 服务端（平台 MCP）
-            ├── /callback/toapis  反代 → 服务端（图片任务回执）
             ├── /wx/*             反代 → 服务端（公网，微信回调）
-            ├── /inner/*          反代 → 服务端（仅内网来源）
-            └── /ops/*            反代 → 服务端（限速，定时任务调用）
+            └── /inner/*          反代 → 服务端（仅内网来源）
 ```
 
 同源让前端不需要 CORS，会话走 `HttpOnly` Cookie，而不是放在 localStorage 里的 JWT，令牌不会被 XSS 读到。服务端不托管静态文件，也不用 `embed`，前端改一行不必重新编译服务端。
@@ -57,8 +55,6 @@ VITE_DEV_API_TARGET=http://10.0.0.5:8080 npm run dev
 Nginx 关键片段如下。完整的 server 块（证书、upstream、摘流量）见工作区 [`docs/deployment.md`](https://gitee.com/qiuxsgit/wx-component-pro-workspace/blob/master/docs/deployment.md) 第 6 节。
 
 ```nginx
-# http 块内（不能写在 server 内）
-limit_req_zone $binary_remote_addr zone=ops:1m rate=6r/m;
 
 # server 块内
 server_name wxcp.example.com;
@@ -98,10 +94,6 @@ location = /mcp {
     proxy_pass http://127.0.0.1:8080;
 }
 location /wx/           { proxy_pass http://127.0.0.1:8080; }
-location = /callback/toapis {
-    client_max_body_size 256k;
-    proxy_pass http://127.0.0.1:8080;
-}
 
 # 内网接口没有鉴权，只允许下游业务服务所在的网段
 location /inner/ {
@@ -110,18 +102,11 @@ location /inner/ {
     proxy_pass http://127.0.0.1:8080;
 }
 
-# 运维接口。目前只有 POST /ops/token-audit/prune（清理令牌审计流水），由定时任务每天调用一次。
-# 它要能从公网被调用，安全性取决于 OPS_TOKEN，所以再加限速；定时任务出口 IP 固定的话再收紧来源。
-location /ops/ {
-    limit_req zone=ops burst=3 nodelay;
-    # allow 203.0.113.7;   # 定时任务的出口 IP
-    # deny  all;
-    proxy_pass http://127.0.0.1:8080;
-}
+# 运维接口仅供内网调度，公网入口拒绝访问。
+location /ops/ { return 404; }
 ```
 
 - **`X-Forwarded-For` 为什么要覆盖**：服务端取客户端 IP 时信任这个头的最左一项，管理端登录失败限速按这个 IP 计；追加写法下客户端可以自己伪造最左一项，绕过限速。
-- **服务端没配 `OPS_TOKEN` 时 `/ops` 整组不注册**，这段反代会得到 404。这是正确行为，不是配错了。
 
 ## 构建与部署
 
@@ -171,7 +156,7 @@ docker run -d --name wxcp-admin \
 
 镜像用 Nginx 托管 `dist/`，监听 80，配置模板在 `docker/nginx.conf.template`：
 
-- `/api/admin/v1/`、`/api/public/v1/site`、`/mcp`、`/callback/toapis` 与 `/wx/` 反代到 `API_UPSTREAM`，默认 `http://server:8080`。
+- `/api/admin/v1/`、`/api/public/v1/site`、`/mcp` 与 `/wx/` 反代到 `API_UPSTREAM`，默认 `http://server:8080`。
 - `/inner/` 与 `/ops/` 返回 404。下游业务服务与定时任务要在内网直接访问服务端。
 - 容器只提供 HTTP，前面要加一层 HTTPS 终结。这一层必须用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖来源 IP：容器自己的 Nginx 会在这个头后面再追加一段，外层再用追加写法，客户端就能伪造最左一项。
 

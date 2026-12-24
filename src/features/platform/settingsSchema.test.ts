@@ -34,16 +34,6 @@ it('系统配置备注最多接受 500 个字符', () => {
   expect(schema.safeParse({ value: '', remark: remark + '注' }).success).toBe(false)
 })
 
-it('ToAPIs 回调允许留空或填写完整 HTTPS 地址', () => {
-  const schema = systemSettingSchema('toapis_callback_url')
-  for (const value of ['', 'https://open.example.com/callback/toapis']) {
-    expect(schema.safeParse({ value, remark: '' }).success).toBe(true)
-  }
-  for (const value of ['http://example.com/callback', 'https://user@example.com/callback', 'https://example.com/callback#fragment', '/callback/toapis']) {
-    expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
-  }
-})
-
 it.each(['console_origin', 'oa_console_origin', 'project_mcp_origin'])('%s 只允许有效的工作台来源', key => {
   const schema = systemSettingSchema(key)
   expect(schema.safeParse({ value: 'https://console.example.com', remark: '' }).success).toBe(true)
