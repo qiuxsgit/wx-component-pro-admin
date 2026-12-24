@@ -57,6 +57,9 @@ it('编辑单项配置时保留失败输入，能以 0 和空备注保存', asyn
   expect(screen.getByRole('cell', { name: '0' })).toBeInTheDocument()
 
   expect(screen.queryByText(/GFS|gfs_/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '编辑公众号工作台地址' }))
+  expect(within(screen.getByRole('dialog')).getByLabelText('配置值')).toHaveAccessibleDescription(/留空将停用公众号工作台入口/)
+  await user.keyboard('{Escape}')
   await user.click(screen.getByRole('button', { name: '编辑平台对外访问地址' }))
   expect(within(screen.getByRole('dialog')).getByLabelText('配置值')).toHaveAccessibleDescription(/管理端 MCP/)
 })
