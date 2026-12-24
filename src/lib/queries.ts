@@ -46,6 +46,8 @@ import type {
   FileStorage,
   UploadForm,
   HistoryVersion,
+  MCPApprovalView,
+  MCPPermission,
   MCPToken,
   MCPTokenCreateInput,
   MCPTokenCreateResult,
@@ -89,6 +91,7 @@ export const qk = {
   setupStatus: ['setup', 'status'] as const,
   me: ['auth', 'me'] as const,
   platformAdminUsers: ['admin-users'] as const,
+  mcpApproval: (id: string) => ['platform', 'mcp-approval', id] as const,
   mcpTokens: ['platform', 'mcp-tokens'] as const,
   authorizers: ['authorizers'] as const,
   authorizer: (appid: string) => ['authorizers', appid] as const,
@@ -173,7 +176,42 @@ const mcpTokensPath = '/platform/mcp-tokens'
 export function useMCPTokens() {
   return useQuery({
     queryKey: qk.mcpTokens,
-    queryFn: ({ signal }) => apiGet<{ items: MCPToken[] }>(mcpTokensPath, { signal }),
+    queryFn: ({ signal }) => apiGet<{ items: MCPToken[]; permission_options: MCPPermission[] }>(mcpTokensPath, { signal }),
+  })
+}
+
+const approvalPath = (id: string) => `${mcpTokensPath}/confirmations/${encodeURIComponent(id)}`
+
+export function useMCPApproval(id: string) {
+  return useQuery({
+    queryKey: qk.mcpApproval(id),
+    enabled: /^[a-f0-9]{32}$/.test(id),
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: ({ signal }) => apiGet<MCPApprovalView>(approvalPath(id), { signal }),
+  })
+}
+
+export function useConfirmMCPApproval() {
+  const qc = useQueryClient()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async ({ id, revision, text, file }: { id: string; revision: string; text?: string; file?: File }) => {
+      if (!file) return apiPost<Record<string, unknown> | null>(approvalPath(id), { revision, text })
+      const config = await apiGet<FileStorage>(FILE_STORAGE_PATH)
+      const token = await apiPost<UploadForm>(approvalPath(id), { revision, file: uploadRequest(file) })
+      const { url, internal } = await confirmStorageTest(config, file, token)
+      const image = new Image()
+      image.src = url
+      try {
+        await image.decode()
+      } catch {
+        throw new Error('图片已直传并完成回执校验，浏览器无法读取预览图。')
+      }
+      if (internal === false) throw new Error('浏览器直传和预览已成功，服务端内网读取失败。')
+      return { browser: '直传、回执校验和预览成功', internal: internal === null ? '未启用' : '读取成功' }
+    },
+    onSettled: () => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[1] !== 'mcp-approval' }) },
   })
 }
 
@@ -185,6 +223,15 @@ export function useCreateMCPToken(onIssued: (secret: string) => void) {
       // Do not return the secret to the mutation cache.
       onIssued(secret)
     },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: qk.mcpTokens }) },
+  })
+}
+
+export function useUpdateMCPToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ver, permissions }: Pick<MCPToken, 'id' | 'ver' | 'permissions'>) =>
+      apiPut<MCPToken>(`${mcpTokensPath}/${encodeURIComponent(id)}`, { ver, permissions }),
     onSettled: () => { void qc.invalidateQueries({ queryKey: qk.mcpTokens }) },
   })
 }
@@ -396,6 +443,11 @@ function uploadRequest(file: File) {
 export async function testStorage(config: FileStorage, file: File) {
   const path = FILE_STORAGE_PATH + '/test'
   const token = await apiPost<UploadForm>(path, { config, request: uploadRequest(file) })
+  return confirmStorageTest(config, file, token)
+}
+
+async function confirmStorageTest(config: FileStorage, file: File, token: UploadForm) {
+  const path = FILE_STORAGE_PATH + '/test'
   const key = await uploadFile(token, file)
   try {
     return await apiPost<{ url: string; internal: boolean | null }>(path, { config, receipt: { ticket: token.ticket, key } })

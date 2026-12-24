@@ -11,13 +11,34 @@
 /** 时间一律是 RFC3339 字符串；可空的时间列为 null。 */
 export type IsoTime = string
 
-export type MCPPermission = 1 | 2 | 4
+export interface MCPPermission {
+  group: string
+  label: string
+  key: string
+  requires: string[]
+  tools: string[]
+}
+
+export interface MCPApprovalView {
+  approval: {
+    id: string
+    tool: string
+    token_id: string
+    request_id: string
+    label: string
+    impact: string
+    expires_at: IsoTime
+    params: Record<string, unknown>
+  }
+  current: Record<string, unknown>
+  revision: string
+}
 
 export interface MCPToken {
   id: string
   label: string
   fingerprint: string
-  permissions: number
+  permissions: string[]
   ver: number
   created_by: string
   created_at: IsoTime
@@ -29,7 +50,7 @@ export interface MCPToken {
 
 export interface MCPTokenCreateInput {
   label: string
-  permissions: number
+  permissions: string[]
   expires_at: IsoTime | null
 }
 
