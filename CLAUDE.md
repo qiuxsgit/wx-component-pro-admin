@@ -40,7 +40,7 @@ npm run build           # tsc -b && vite build → dist/
 前端是纯静态文件，构建产物直接 rsync 过去——没有进程、不重启、不碰数据库。
 **同步带 `--delete`**，那个目录下不要放别的东西。
 **部署路径上不跑 typecheck / lint / test**（2026-09-15 起）：上面那道 Quality gate 是**提交前**的事，
-正式发布走 `master`，日常开发和 book K3s 测试发布走 `develop`。本地通过质量门控后再提交。
+正式发布走 `master`，日常开发走 `develop`。本地通过质量门控后再提交。
 CI 的 Node 版本换了，`.nvmrc` 要一起改。拓扑与 Nginx 片段见 `README.md`。
 
 ## Architecture
