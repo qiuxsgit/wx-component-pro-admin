@@ -60,6 +60,7 @@ import type {
   PlatformStatus,
   PlatformTenantDetail,
   PlatformTenantSummary,
+  MPProfile,
   PrivacyOwnerSetting,
   PrivacySetting,
   PrivacyVersion,
@@ -126,6 +127,8 @@ export const qk = {
   mpQRCode: (appid: string) => ['authorizers', appid, 'mp-qrcode'] as const,
   mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
   mpDomains: (appid: string) => ['authorizers', appid, 'mp-domains'] as const,
+  mpProfile: (appid: string) => ['authorizers', appid, 'basic-info'] as const,
+  mpSearch: (appid: string) => ['authorizers', appid, 'basic-info-search'] as const,
   mpPrivacy: (appid: string, version: PrivacyVersion) => ['authorizers', appid, 'mp-privacy', version] as const,
   tokenAudit: (f: TokenAuditFilter) => ['platform', 'token-audit', f] as const,
   drafts: ['platform', 'drafts'] as const,
@@ -1308,5 +1311,63 @@ export function useReconcileAICredits(id: string) {
     mutationFn: ({ entry, ...body }: { entry: string; reason: string } & ({ usage: AICreditStageUsage[] } | { release: true })) =>
       apiPost<null>(aiCreditsPath(id) + '/' + encodeURIComponent(entry) + '/reconcile', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.aiCredits(id) }),
+  })
+}
+
+function profilePath(appid: string) {
+  return `/authorizers/${encodeURIComponent(appid)}/basic-info`
+}
+
+export function useMPProfile(appid: string) {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: qk.mpProfile(appid),
+    queryFn: async () => {
+      const data = await apiGet<MPProfile>(profilePath(appid))
+      qc.setQueryData<AuthorizerDetail>(qk.authorizer(appid), account => account && ({
+        ...account, nick_name: data.nickname, head_img: data.head_image_info?.head_image_url ?? account.head_img,
+      }))
+      return data
+    },
+    refetchOnMount: 'always',
+  })
+}
+
+export function useMPSearch(appid: string) {
+  return useQuery({
+    queryKey: qk.mpSearch(appid),
+    queryFn: () => apiGet<{ searchable: boolean }>(profilePath(appid) + '/search'),
+  })
+}
+
+export function useMPSetSearch(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (searchable: boolean) => apiPost<null>(profilePath(appid) + '/search', { searchable }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.mpSearch(appid) }),
+  })
+}
+
+export function useMPCheckName(appid: string) {
+  return useMutation({
+    mutationFn: (nick_name: string) =>
+      apiPost<{ hit_condition: boolean; wording: string }>(profilePath(appid) + '/check-name', { nick_name }),
+  })
+}
+
+export function useMPSaveProfile(appid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { signature: string } | { avatar: HTMLCanvasElement } | { name: FormData }) => {
+      const path = profilePath(appid)
+      if ('signature' in input) return apiPost<null>(path + '/signature', input)
+      if ('name' in input) return apiPost<{ pending: boolean; wording?: string }>(path + '/name', input.name)
+      const blob = await new Promise<Blob | null>(resolve => input.avatar.toBlob(resolve, 'image/png'))
+      if (!blob || blob.size > 2 * 1024 * 1024) throw new Error('头像导出失败，请更换图片。')
+      const form = new FormData()
+      form.append('file', blob, 'avatar.png')
+      return apiPost<null>(path + '/avatar', form)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.mpProfile(appid) }),
   })
 }

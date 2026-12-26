@@ -68,7 +68,7 @@ export function CertificateUpload({ name, file, onChange }: {
         if (!e.currentTarget.matches(':disabled')) choose(e.dataTransfer.files[0])
       }}>
       <CloudUpload aria-hidden className="pointer-events-none size-6 text-accent" />
-      <span className="pointer-events-none"><span className="font-medium text-accent">点击上传</span> 或拖放图片到这里</span>
+      <span className="pointer-events-none"><span className="font-medium text-accent">选择{name}</span> 或拖放图片到这里</span>
     </button>}
     {error && <p role="alert" className="mt-1.5 text-[13px] text-bad">{error}</p>}
   </div>

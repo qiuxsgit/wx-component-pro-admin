@@ -8,6 +8,7 @@ import { AccountAuditsPage } from '@/features/account/AccountAuditsPage'
 import { AccountDispatchPage } from '@/features/account/AccountDispatchPage'
 import { AccountFuncInfoPage } from '@/features/account/AccountFuncInfoPage'
 import { WorkspaceAccountLayout } from '@/features/account/AccountLayout'
+import { AccountProfilePage } from '@/features/account/AccountProfilePage'
 import { AccountOverviewPage } from '@/features/account/AccountOverviewPage'
 import { AccountSettingsPage } from '@/features/account/AccountSettingsPage'
 import { AccountVersionsPage } from '@/features/account/AccountVersionsPage'
@@ -197,6 +198,7 @@ export function AppRoutes() {
           <Route path="accounts/*" element={<Navigate to="/customers/tenants" replace />} />
           <Route path="customers/tenants/:tid/authorizers/:appid" element={<WorkspaceAccountLayout />}>
             <Route index element={<AccountOverviewPage />} />
+            <Route path="basic-info" element={<AccountProfilePage />} />
             <Route path="versions" element={<AccountVersionsPage />} />
             <Route path="audits" element={<AccountAuditsPage />} />
             <Route path="settings" element={<Navigate to="../domain" replace />} />

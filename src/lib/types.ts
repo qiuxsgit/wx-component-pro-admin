@@ -1010,3 +1010,28 @@ export interface AICreditPage {
   items: AICreditEntry[]
   total: number
 }
+
+export interface MPQuota {
+  modify_used_count?: number
+  modify_quota?: number
+}
+
+export interface MPProfile {
+  nickname: string
+  principal_name: string
+  principal_type?: number
+  realname_status?: number
+  wx_verify_info?: {
+    qualification_verify?: boolean
+    naming_verify?: boolean
+    annual_review?: boolean
+    annual_review_begin_time?: number
+    annual_review_end_time?: number
+  }
+  nickname_info?: MPQuota
+  signature_info?: MPQuota & { signature: string }
+  head_image_info?: MPQuota & { head_image_url: string }
+  can_check_name: boolean
+  audit?: { nickname: string; audit_stat: 1 | 2 | 3; fail_reason?: string }
+  audit_error?: string
+}

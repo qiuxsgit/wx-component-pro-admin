@@ -40,6 +40,7 @@ const permissionNames: Record<string, string> = {
   'authorizer.unbind': '移除微信账号',
   'access_key.manage': '管理工作空间访问密钥',
   'oplog.view': '查看操作日志',
+  'mp.profile.manage': '管理小程序基本信息',
   'mp.code.commit': '提交模板代码',
   'mp.category.manage': '管理服务类目和资质',
   'mp.audit': '管理版本审核',
