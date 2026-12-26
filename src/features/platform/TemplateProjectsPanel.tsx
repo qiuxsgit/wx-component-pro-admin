@@ -2,6 +2,7 @@ import { Globe, Lock, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { EmptyState } from '@/components/EmptyState'
+import { Mono } from '@/components/Mono'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -74,24 +75,32 @@ export function TemplateProjectsPanel({ projects, onEdit, onCreate, onVersions }
         <Table aria-label="模板项目">
           <TableHeader className="bg-raised">
             <TableRow>
+              <TableHead className="w-16">序号</TableHead>
               <TableHead>项目名称</TableHead>
+              <TableHead>开发 AppID</TableHead>
               <TableHead className="w-48">租户可见范围</TableHead>
               <TableHead className="w-36">模板版本</TableHead>
               <TableHead className="w-40">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visible.map((project) => (
+            {visible.map((project, index) => (
               <TableRow key={project.project_id}>
+                <TableCell>{index + 1}</TableCell>
                 <TableCell className="font-semibold">{project.name}</TableCell>
+                <TableCell>
+                  {project.source_appids?.length
+                    ? project.source_appids.map((appid) => <Mono key={appid} className="block">{appid}</Mono>)
+                    : '未关联'}
+                </TableCell>
                 <TableCell><TemplateProjectScope project={project} /></TableCell>
                 <TableCell>
                   <Button size="sm" variant="link" className="p-0" aria-label={`查看 ${project.name} 的版本`}
                     onClick={() => onVersions(project)}>{project.template_count} 个版本</Button>
                 </TableCell>
                 <TableCell>
-                  <Button size="sm" variant="outline" aria-label={`设置可见范围，项目 ${project.name}`}
-                    onClick={(event) => onEdit(project, event.currentTarget)}>设置可见范围</Button>
+                  <Button size="sm" variant="outline" aria-label={`编辑项目，${project.name}`}
+                    onClick={(event) => onEdit(project, event.currentTarget)}>编辑项目</Button>
                 </TableCell>
               </TableRow>
             ))}

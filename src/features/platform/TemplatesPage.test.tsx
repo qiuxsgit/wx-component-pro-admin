@@ -10,7 +10,7 @@ import { qk } from '@/lib/queries'
 
 const openProject = { project_id: '1', name: '会员中心', visibility: 1, tenants: [], template_count: 1 }
 const shopProject = {
-  project_id: '3', name: '商城', visibility: 2, template_count: 1,
+  project_id: '3', name: '商城', source_appids: ['wx123', 'wx456'], visibility: 2, template_count: 1,
   tenants: [{ tenant_id: '9007199254740993', name: '商城客户' }],
 }
 const emptyProject = { project_id: '2', name: '活动报名', visibility: 2, tenants: [], template_count: 2 }
@@ -100,6 +100,56 @@ it('部分加载失败时保留已读模板并单独重试失败类型', async (
   expect(standardReads).toBe(1)
 })
 
+it('新建项目时按空白和中英文逗号拆分开发 AppID 并去重', async () => {
+  const user = userEvent.setup()
+  const save = vi.fn()
+  renderTemplates((url, init) => {
+    if (url.pathname.endsWith('/tenants')) return reply({ items: [], total: 0 })
+    if (url.pathname.endsWith('/platform/template-projects') && init?.method === 'POST') {
+      save(JSON.parse(String(init.body)))
+      return reply(openProject)
+    }
+  })
+  await user.click(await screen.findByRole('tab', { name: /模板项目/ }))
+  await user.click(await screen.findByRole('button', { name: '新建项目' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.type(dialog.getByLabelText('项目名称'), '新项目')
+  await user.type(dialog.getByLabelText('开发 AppID'), ' wx123，wx456 wx123,wx789 ')
+  await user.click(dialog.getByRole('radio', { name: /通用/ }))
+  await user.click(dialog.getByRole('button', { name: '创建项目' }))
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    name: '新项目', visibility: 1, tenant_ids: [], source_appids: ['wx123', 'wx456', 'wx789'],
+  })
+})
+
+it.each([['增加', ['wx123', 'wx456', 'wx789']], ['清空', []]] as const)(
+  '回显多个开发 AppID，单独%s来源时保留项目范围', async (_, expected) => {
+    const user = userEvent.setup()
+    const save = vi.fn()
+    renderTemplates((url, init) => {
+      if (url.pathname.endsWith('/tenants')) return reply({ items: [], total: 0 })
+      if (url.pathname.endsWith('/platform/template-projects/3/visibility') && init?.method === 'PUT') {
+        save(JSON.parse(String(init.body)))
+        return reply(shopProject)
+      }
+    })
+    await user.click(await screen.findByRole('tab', { name: /模板项目/ }))
+    expect(await screen.findByText('wx123')).toBeInTheDocument()
+    expect(screen.getByText('wx456')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '编辑项目，商城' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const input = dialog.getByLabelText('开发 AppID')
+    expect(input).toHaveValue('wx123, wx456')
+    expect(dialog.getByText(/不同产品的草稿/)).toBeInTheDocument()
+    if (expected.length) await user.type(input, ',wx789')
+    else await user.clear(input)
+    await user.click(dialog.getByRole('button', { name: '保存项目' }))
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      visibility: 2, tenant_ids: ['9007199254740993'], source_appids: expected,
+    })
+  },
+)
+
 it('可见范围保留跨页租户，搜索回车只查询，写入失败后可原样重试', async () => {
   const user = userEvent.setup()
   const write = vi.fn().mockReturnValueOnce(failure('暂时无法保存')).mockImplementation(() => reply(null))
@@ -116,8 +166,8 @@ it('可见范围保留跨页租户，搜索回车只查询，写入失败后可�
   })
 
   await user.click(await screen.findByRole('tab', { name: /模板项目/ }))
-  await user.click(await screen.findByRole('button', { name: '设置可见范围，项目 商城' }))
-  const dialog = within(await screen.findByRole('dialog', { name: '设置项目可见范围' }))
+  await user.click(await screen.findByRole('button', { name: '编辑项目，商城' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '编辑模板项目' }))
   expect(dialog.getByRole('button', { name: /移除.*9007199254740993/ })).toBeInTheDocument()
   await user.click(await dialog.findByRole('button', { name: '下一页' }))
   await user.click(await dialog.findByRole('checkbox', { name: /南山门店/ }))
@@ -130,12 +180,12 @@ it('可见范围保留跨页租户，搜索回车只查询，写入失败后可�
   await user.click(dialog.getByRole('radio', { name: /专用/ }))
   expect(await dialog.findByRole('checkbox', { name: /南山门店/ })).toBeChecked()
 
-  const body = { visibility: 2, tenant_ids: ['9007199254740993', '106'] }
-  await user.click(dialog.getByRole('button', { name: '保存可见范围' }))
+  const body = { source_appids: ['wx123', 'wx456'], visibility: 2, tenant_ids: ['9007199254740993', '106'] }
+  await user.click(dialog.getByRole('button', { name: '保存项目' }))
   expect(await dialog.findByText('暂时无法保存')).toBeInTheDocument()
   expect(dialog.getByRole('checkbox', { name: /南山门店/ })).toBeChecked()
-  await user.click(dialog.getByRole('button', { name: '保存可见范围' }))
-  expect(await screen.findByText('可见范围已保存。')).toBeInTheDocument()
+  await user.click(dialog.getByRole('button', { name: '保存项目' }))
+  expect(await screen.findByText('模板项目已保存。')).toBeInTheDocument()
   expect(write.mock.calls).toEqual([[body], [body]])
 })
 

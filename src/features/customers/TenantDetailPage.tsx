@@ -10,12 +10,15 @@ import { PageHeader } from '@/components/PageHeader'
 import { StatusPill } from '@/components/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { accountTypeLabel, authStatusView } from '@/lib/enums'
 import { formatTime } from '@/lib/format'
-import { usePlatformTenant } from '@/lib/queries'
+import { usePlatformTenant, useSetDeveloperMode } from '@/lib/queries'
 import type { PlatformTenantDetail } from '@/lib/types'
 
 import { PhoneDisplay, PhoneDisplayScope } from './PhoneDisplay'
@@ -47,6 +50,44 @@ const permissionNames: Record<string, string> = {
   'token.refresh': '刷新微信账号令牌',
 }
 
+function DeveloperModeDialog({ tenant }: { tenant: PlatformTenantDetail }) {
+  const [open, setOpen] = useState(false)
+  const update = useSetDeveloperMode(tenant.tenant_id)
+  const action = tenant.developer_mode ? '关闭' : '开启'
+  return (
+    <Dialog open={open} onOpenChange={(next) => {
+      if (update.isPending) return
+      update.reset()
+      setOpen(next)
+    }}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">{action}开发者模式</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md" closeDisabled={update.isPending}>
+        <DialogHeader>
+          <DialogTitle>{action}开发者模式</DialogTitle>
+          <DialogDescription>
+            {tenant.developer_mode
+              ? '关闭后，成员只能使用已有模板提交体验版。'
+              : '仅建议为自用工作空间开启。有提交权限的成员可查看可用项目关联的开发草稿，将其加入模板库并提交体验版。'}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <p className="text-sm">{tenant.name}</p>
+          {update.isError ? <ErrorBanner title={action + '开发者模式失败'} error={update.error} /> : null}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" size="sm" disabled={update.isPending} onClick={() => setOpen(false)}>取消</Button>
+          <Button size="sm" disabled={update.isPending}
+            onClick={() => update.mutate(!tenant.developer_mode, { onSuccess: () => setOpen(false) })}>
+            {update.isPending ? '保存中…' : '确认' + action}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; search: string }) {
   const [tab, setTab] = useState('authorizers')
   const resetPhones = useResetPhoneDisplay()
@@ -61,7 +102,12 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
       <PageHeader
         title={tenant.name}
         description={<StatusPill tone={tenant.status === 1 ? 'ok' : 'idle'} label={tenant.status === 1 ? '正常' : '已停用'} />}
-        actions={<TenantStatusDialog id={tenant.tenant_id} name={tenant.name} status={tenant.status} />}
+        actions={
+          <>
+            <DeveloperModeDialog tenant={tenant} />
+            <TenantStatusDialog id={tenant.tenant_id} name={tenant.name} status={tenant.status} />
+          </>
+        }
       />
       <Card className="mb-4 p-4">
         <DescList className="lg:grid-cols-3">

@@ -106,6 +106,7 @@ export interface PlatformTenantSummary {
 }
 
 export interface PlatformTenantDetail extends PlatformTenantSummary {
+  developer_mode: boolean
   members: Array<{ account_id: string; phone: string; role: string; created_at: IsoTime }>
   authorizers: Array<AuthorizerSummary & { service_type: number }>
   role_permissions: { admin: string[]; user: string[] }
@@ -478,6 +479,7 @@ export interface TemplateDraft {
 export type TemplateVisibility = 1 | 2
 
 export interface TemplateProject {
+  source_appids: string[]
   project_id: string
   name: string
   visibility: TemplateVisibility
@@ -486,6 +488,7 @@ export interface TemplateProject {
 }
 
 export interface TemplateProjectScopeInput {
+  source_appids: string[]
   visibility: TemplateVisibility
   tenant_ids: string[]
 }

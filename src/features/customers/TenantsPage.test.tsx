@@ -137,6 +137,47 @@ describe('租户管理', () => {
     expect(screen.getAllByText('199****0001')).toHaveLength(2)
   })
 
+  it('开发者模式默认关闭，确认后单独更新开关并刷新详情', async () => {
+    const user = userEvent.setup()
+    const base = API + '/tenants/' + TENANT_ID
+    const save = vi.fn()
+    let enabled = false
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body))
+        save(input, body)
+        enabled = body.developer_mode
+        return success(null)
+      }
+      return success({ ...detail, developer_mode: enabled })
+    }))
+    renderTenantRoutes('/customers/tenants/' + TENANT_ID)
+
+    await user.click(await screen.findByRole('button', { name: '开启开发者模式' }))
+    expect(save).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: '确认开启' }))
+    await user.click(await screen.findByRole('button', { name: '关闭开发者模式' }))
+    await user.click(screen.getByRole('button', { name: '确认关闭' }))
+    expect(await screen.findByRole('button', { name: '开启开发者模式' })).toBeInTheDocument()
+    expect(save.mock.calls).toEqual([
+      [base + '/developer-mode', { developer_mode: true }],
+      [base + '/developer-mode', { developer_mode: false }],
+    ])
+  })
+
+  it('开发者模式保存失败时保留确认弹窗和错误信息', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init?: RequestInit) => init?.method === 'PUT'
+      ? new Response(JSON.stringify({ code: 500, message: '开关更新失败' }))
+      : success(detail)))
+    renderTenantRoutes('/customers/tenants/' + TENANT_ID)
+    await user.click(await screen.findByRole('button', { name: '开启开发者模式' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await user.click(dialog.getByRole('button', { name: '确认开启' }))
+    expect(await dialog.findByText('开关更新失败')).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: '确认开启' })).toBeEnabled()
+  })
+
   it('停用最后一条筛选结果后回到有效页码', async () => {
     const patchTenant = vi.fn()
     const previousPageTenant = { ...tenant, name: '前一页租户', creator_account_id: OWNER_ID }

@@ -24,6 +24,10 @@ export function TemplateProjectDialog({ project, onClose, onSaved, onRestoreFocu
   onRestoreFocus: () => void
 }) {
   const [name, setName] = useState('')
+  const initialSources = project?.source_appids ?? []
+  const [sources, setSources] = useState(initialSources.join(', '))
+  const source_appids = [...new Set(sources.split(/[\s,，]+/).filter(Boolean))]
+  const sourcesChanged = source_appids.join(',') !== initialSources.join(',')
   const [visibility, setVisibility] = useState<TemplateVisibility>(project?.visibility ?? 2)
   const [selected, setSelected] = useState(() => new Map(project?.tenants.map((tenant) => [tenant.tenant_id, tenant.name]) ?? []))
   const [query, setQuery] = useState('')
@@ -32,7 +36,7 @@ export function TemplateProjectDialog({ project, onClose, onSaved, onRestoreFocu
   const isCommon = visibility === 1
   const tenants = usePlatformTenants({ q: query, limit: pageSize, offset }, !isCommon)
   const update = useSaveTemplateProject()
-  const changed = project ? visibility !== project.visibility || (!isCommon && (
+  const changed = project ? sourcesChanged || visibility !== project.visibility || (!isCommon && (
     selected.size !== project.tenants.length || project.tenants.some((tenant) => !selected.has(tenant.tenant_id))
   )) : Boolean(name.trim())
 
@@ -76,7 +80,7 @@ export function TemplateProjectDialog({ project, onClose, onSaved, onRestoreFocu
         onCloseAutoFocus={(event) => { event.preventDefault(); onRestoreFocus() }}
       >
         <DialogHeader>
-          <DialogTitle className="text-lg">{project ? '设置项目可见范围' : '新建模板项目'}</DialogTitle>
+          <DialogTitle className="text-lg">{project ? '编辑模板项目' : '新建模板项目'}</DialogTitle>
           <DialogDescription>{project?.name ?? '项目范围适用于已有版本和以后加入的版本。'}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
@@ -87,6 +91,14 @@ export function TemplateProjectDialog({ project, onClose, onSaved, onRestoreFocu
                 onChange={(event) => setName(event.target.value)} disabled={update.isPending} />
             </div>
           ) : null}
+          <div className="space-y-1.5">
+            <label htmlFor="template-project-sources" className="text-[13px] font-semibold">开发 AppID</label>
+            <Input id="template-project-sources" value={sources} placeholder="多个 AppID 用逗号或空格分隔"
+              onChange={(event) => setSources(event.target.value)} disabled={update.isPending} />
+            <p className="text-xs text-muted">
+              开启开发者模式的工作空间可查看本项目关联的草稿。共用同一开发 AppID 的不同产品的草稿会一起显示。
+            </p>
+          </div>
           <fieldset ref={scopeOptions} disabled={update.isPending} className="space-y-2">
             <legend className="mb-2 text-[13px] font-semibold">租户可见范围</legend>
             <label className={choiceClass}>
@@ -173,16 +185,16 @@ export function TemplateProjectDialog({ project, onClose, onSaved, onRestoreFocu
             </fieldset>
           ) : null}
           {project ? <p className="text-xs text-muted">保存后，范围将应用于项目下的 {project.template_count} 个版本和后续版本。</p> : null}
-          {update.isError ? <ErrorBanner title="保存可见范围失败" error={update.error} /> : null}
+          {update.isError ? <ErrorBanner title="保存项目失败" error={update.error} /> : null}
         </DialogBody>
         <DialogFooter>
           <Button size="sm" variant="outline" onClick={onClose} disabled={update.isPending}>取消</Button>
           <Button size="sm" disabled={!changed || update.isPending} onClick={() => update.mutate({
             project,
             name: name.trim(),
-            scope: { visibility, tenant_ids: isCommon ? [] : [...selected.keys()] },
+            scope: { source_appids, visibility, tenant_ids: isCommon ? [] : [...selected.keys()] },
           }, { onSuccess: onSaved })}>
-            {update.isPending ? '保存中…' : project ? '保存可见范围' : '创建项目'}
+            {update.isPending ? '保存中…' : project ? '保存项目' : '创建项目'}
           </Button>
         </DialogFooter>
       </DialogContent>

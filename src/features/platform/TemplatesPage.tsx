@@ -132,7 +132,7 @@ export function TemplatesPage() {
     <div>
       <PageHeader
         title={<span className="text-2xl">代码模板库</span>}
-        description="管理小程序代码模板和模板项目的租户可见范围。"
+        description="管理小程序代码模板，设置项目的开发 AppID 和租户可见范围。"
         actions={
           <>
             <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
@@ -386,7 +386,7 @@ export function TemplatesPage() {
         <TemplateProjectDialog key={projectEditor === 'new' ? 'new' : projectEditor.project_id}
           project={projectEditor === 'new' ? undefined : projectEditor}
           onClose={() => setProjectEditor(null)} onRestoreFocus={restoreFocus}
-          onSaved={() => { setNotice(projectEditor === 'new' ? '模板项目已创建。' : '可见范围已保存。'); setProjectEditor(null) }}
+          onSaved={() => { setNotice(projectEditor === 'new' ? '模板项目已创建。' : '模板项目已保存。'); setProjectEditor(null) }}
         />
       ) : null}
       {editing ? (

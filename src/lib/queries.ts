@@ -1053,6 +1053,15 @@ export function useCreatePlatformTenant() {
   })
 }
 
+export function useSetDeveloperMode(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (developer_mode: boolean) =>
+      apiPut<null>(`/tenants/${encodeURIComponent(id)}/developer-mode`, { developer_mode }),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.platformTenant(id) }),
+  })
+}
+
 export function useUpdatePlatformTenant() {
   const qc = useQueryClient()
   return useMutation({
