@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type * as React from 'react'
-import { useState } from 'react'
-import { BrowserRouter } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 
 function createClient() {
   return new QueryClient({
@@ -22,9 +22,12 @@ function createClient() {
 export function Providers({ children }: { children: React.ReactNode }) {
   // useState 而非模块级单例：单例会在测试之间泄漏缓存。
   const [client] = useState(createClient)
+  // 保留 AppRoutes 的声明式子路由，数据路由负责拦截草稿未保存时的前进、后退和站内跳转。
+  const [router] = useState(() => createBrowserRouter([{ path: '*', element: children }]))
+  useEffect(() => () => router.dispose(), [router])
   return (
     <QueryClientProvider client={client}>
-      <BrowserRouter>{children}</BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   )
 }

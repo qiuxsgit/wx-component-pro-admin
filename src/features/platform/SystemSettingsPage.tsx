@@ -20,6 +20,7 @@ import { settingLimit, systemSettingSchema } from './settingsSchema'
 
 
 const settingDetails: Record<string, { label: string; help: string } | undefined> = {
+  mp_filing_phone: { label: '服务商联系电话', help: '用于小程序认证、年审和二合一申请。留空将暂停相关提交。' },
   tenant_quota_default: { label: '默认租户额度', help: '填写 0 至 1000 的整数。0 表示使用默认额度的账号不能自助建租户。' },
   sms_daily_limit: { label: '短信验证码日上限', help: '填写 0 至 1000000 的整数。0 表示暂停发送验证码短信。' },
   platform_name: { label: '平台官网名称', help: '留空使用默认名称。' },

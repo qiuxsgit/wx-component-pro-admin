@@ -83,3 +83,9 @@ it('案例必填字段去除两侧空白，显示标签可空，长度按字符�
     expect(caseSchema.safeParse({ ...value, ...change }).success).toBe(false)
   }
 })
+
+it('服务商联系电话允许清空，要求至少七位数字，允许国际区号、空格和短横线', () => {
+  const schema = systemSettingSchema('mp_filing_phone')
+  for (const value of ['', '+86 0571-12345678', '13800000000']) expect(schema.safeParse({ value, remark: '' }).success).toBe(true)
+  for (const value of ['123456', '12-3-456', 'abc1234567', '-12345678', '1'.repeat(21)]) expect(schema.safeParse({ value, remark: '' }).success).toBe(false)
+})

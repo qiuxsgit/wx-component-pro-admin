@@ -160,7 +160,9 @@ export function apiGetPublicSite(signal: AbortSignal): Promise<PublicSite> {
   return request('GET', '/api/public/v1/site', undefined, { credentials: 'omit', silentSession: true, signal })
 }
 
-export async function uploadFile(token: UploadForm, file: File): Promise<string> {
+export async function uploadFile(token: UploadForm, file: File, signal?: AbortSignal): Promise<string> {
+  const timeout = AbortSignal.timeout(30_000)
+  const media = file.type === 'video/mp4' ? '视频' : '图片'
   const form = new FormData()
   for (const [name, value] of Object.entries(token.fields)) form.append(name, value)
   form.append('file', file)
@@ -172,13 +174,13 @@ export async function uploadFile(token: UploadForm, file: File): Promise<string>
       method: 'POST',
       credentials: 'omit',
       body: form,
-      signal: AbortSignal.timeout(30_000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
     body = await response.text()
   } catch {
-    throw new ApiError(0, '图片上传连接失败或超时，请重试')
+    throw new ApiError(0, `${media}上传连接失败或超时，请重试`)
   }
-  if (!response.ok) throw new ApiError(0, '图片上传失败，请重试')
+  if (!response.ok) throw new ApiError(0, `${media}上传失败，请重试`)
 
   if (token.provider === 'oss') return token.fields.key
 
@@ -193,7 +195,7 @@ export async function uploadFile(token: UploadForm, file: File): Promise<string>
   try {
     result = JSON.parse(withStringID)
   } catch {
-    throw new ApiError(0, '图片上传返回了无效响应，请重试')
+    throw new ApiError(0, `${media}上传返回了无效响应，请重试`)
   }
   if (result?.code !== 0) throw new ApiError(0, '图床拒绝了这次上传，请重试')
 

@@ -104,6 +104,7 @@ function AccountLayout({ appid }: { appid: string }) {
         {data.account_type === ACCOUNT_TYPE_MINI ? (
           <>
             <TabLink to="basic-info">基本信息</TabLink>
+            <TabLink to="filing">认证与备案</TabLink>
             <TabLink to="versions">版本与发布</TabLink>
             <TabLink to="audits">审核记录</TabLink>
             <TabLink to="categories">服务类目</TabLink>

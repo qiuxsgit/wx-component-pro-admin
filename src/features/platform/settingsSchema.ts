@@ -43,6 +43,10 @@ export function systemSettingSchema(key: string) {
       (input) => /^\d+$/.test(input) && Number(input) <= limit,
       `请填写 0 至 ${limit} 的整数`,
     )
+  } else if (key === 'mp_filing_phone') {
+    // 同服务端 platformsetting.normalizeSettingValue。
+    value = value.refine(input => !input || (/^\+?\d[\d -]{5,18}\d$/.test(input) && input.replace(/\D/g, '').length >= 7),
+      '请填写至少七位数字的服务商联系电话，可带国际区号、空格和短横线')
   } else if (key === 'platform_name') {
     value = platformName
   } else if (key === 'user_auth_public_origins') {

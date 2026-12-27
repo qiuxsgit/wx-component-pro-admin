@@ -9,9 +9,9 @@ const root = document.getElementById('root')
 if (!root) throw new Error('#root 不存在，index.html 被改坏了')
 
 createRoot(root).render(
-  <StrictMode>
-    <Providers>
+  <Providers>
+    <StrictMode>
       <AppRoutes />
-    </Providers>
-  </StrictMode>,
+    </StrictMode>
+  </Providers>,
 )

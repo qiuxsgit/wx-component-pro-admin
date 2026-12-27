@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { lazy, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { DescItem, DescList } from '@/components/DescList'
 import { EmptyState } from '@/components/EmptyState'
@@ -16,7 +16,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { accountTypeLabel, authStatusView } from '@/lib/enums'
+import { ACCOUNT_TYPE_MINI, accountTypeLabel, authStatusView } from '@/lib/enums'
 import { formatTime } from '@/lib/format'
 import { usePlatformTenant, useSetDeveloperMode } from '@/lib/queries'
 import type { PlatformTenantDetail } from '@/lib/types'
@@ -25,6 +25,8 @@ import { PhoneDisplay, PhoneDisplayScope } from './PhoneDisplay'
 import { useResetPhoneDisplay } from './phoneDisplayContext'
 import { TenantAICredits } from './TenantAICredits'
 import { TenantStatusDialog } from './TenantStatusDialog'
+
+const TenantMaterials = lazy(() => import('./TenantMaterials').then(({ TenantMaterials }) => ({ default: TenantMaterials })))
 
 const roleNames: Record<string, string> = {
   owner: '所有者',
@@ -40,6 +42,9 @@ const permissionNames: Record<string, string> = {
   'authorizer.unbind': '移除微信账号',
   'access_key.manage': '管理工作空间访问密钥',
   'oplog.view': '查看操作日志',
+  'mp.filing.manage': '办理小程序认证与备案',
+  'mp.material.view': '查看和复用认证与备案资料',
+  'mp.material.delete': '删除认证与备案资料',
   'mp.profile.manage': '管理小程序基本信息',
   'mp.code.commit': '提交模板代码',
   'mp.category.manage': '管理服务类目和资质',
@@ -89,13 +94,19 @@ function DeveloperModeDialog({ tenant }: { tenant: PlatformTenantDetail }) {
   )
 }
 
-function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; search: string }) {
+function TenantDetails({ tenant, search, materials }: { tenant: PlatformTenantDetail; search: string; materials: boolean }) {
   const [tab, setTab] = useState('authorizers')
+  const navigate = useNavigate()
+  const base = '/customers/tenants/' + encodeURIComponent(tenant.tenant_id)
   const resetPhones = useResetPhoneDisplay()
 
   function changeTab(next: string) {
     resetPhones()
-    setTab(next)
+    if (next === 'filing-materials') navigate({ pathname: base + '/filing-materials', search })
+    else {
+      setTab(next)
+      if (materials) navigate({ pathname: base, search })
+    }
   }
 
   return (
@@ -120,13 +131,17 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
         </DescList>
       </Card>
       <Card>
-        <Tabs value={tab} onValueChange={changeTab}>
+        <Tabs value={materials ? 'filing-materials' : tab} onValueChange={changeTab}>
           <TabsList aria-label="工作空间详情" className="px-2">
             <TabsTrigger value="authorizers">微信账号</TabsTrigger>
+            <TabsTrigger value="filing-materials">认证与备案资料库</TabsTrigger>
             <TabsTrigger value="members">成员</TabsTrigger>
             <TabsTrigger value="permissions">角色权限</TabsTrigger>
             <TabsTrigger value="ai-credits">AI 额度</TabsTrigger>
           </TabsList>
+          <TabsContent value="filing-materials" className="p-4">
+            <TenantMaterials tid={tenant.tenant_id} accounts={tenant.authorizers} />
+          </TabsContent>
           <TabsContent value="authorizers" className="pt-0">
             {tenant.authorizers.length === 0 ? (
               <div className="p-3"><EmptyState title="暂无微信账号" /></div>
@@ -134,6 +149,7 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>序号</TableHead>
                     <TableHead>微信账号</TableHead>
                     <TableHead>AppID</TableHead>
                     <TableHead>类型</TableHead>
@@ -142,7 +158,7 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {tenant.authorizers.map((authorizer) => {
+                  {tenant.authorizers.map((authorizer, index) => {
                     const status = authStatusView(authorizer.auth_status)
                     const link = {
                       pathname: `/customers/tenants/${encodeURIComponent(tenant.tenant_id)}/authorizers/${encodeURIComponent(authorizer.appid)}`,
@@ -150,11 +166,16 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
                     }
                     return (
                       <TableRow key={authorizer.appid}>
+                        <TableCell>{index + 1}</TableCell>
                         <TableCell><Link className="font-medium hover:underline" to={link}>{authorizer.nick_name || '未命名账号'}</Link></TableCell>
                         <TableCell><Mono>{authorizer.appid}</Mono></TableCell>
                         <TableCell className="whitespace-nowrap">{accountTypeLabel(authorizer.account_type)}</TableCell>
                         <TableCell className="whitespace-nowrap"><StatusPill {...status} /></TableCell>
-                        <TableCell><Link className="text-accent hover:underline" to={link}>查看账号</Link></TableCell>
+                        <TableCell className="space-x-3">
+                          <Link className="text-accent hover:underline" to={link}>查看账号</Link>
+                          {authorizer.account_type === ACCOUNT_TYPE_MINI &&
+                            <Link className="text-accent hover:underline" to={{ pathname: link.pathname + '/filing', search }}>认证与备案</Link>}
+                        </TableCell>
                       </TableRow>
                     )
                   })}
@@ -210,7 +231,7 @@ function TenantDetails({ tenant, search }: { tenant: PlatformTenantDetail; searc
   )
 }
 
-export function TenantDetailPage() {
+export function TenantDetailPage({ materials = false }: { materials?: boolean }) {
   const { tid = '' } = useParams()
   const { search } = useLocation()
   const query = usePlatformTenant(tid)
@@ -228,7 +249,7 @@ export function TenantDetailPage() {
       ) : null}
       {query.data ? (
         <PhoneDisplayScope key={tid + search}>
-          <TenantDetails tenant={query.data} search={search} />
+          <TenantDetails tenant={query.data} search={search} materials={materials} />
         </PhoneDisplayScope>
       ) : null}
     </div>

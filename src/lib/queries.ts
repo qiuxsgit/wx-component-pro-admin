@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, errorMessage, toQuery, uploadFile } from './api'
+import type { CombinedData, Dictionaries, Draft, Material, Overview, Progress, Refs } from './mpFiling'
 import type {
   AIAgent,
   AIAgentInput,
@@ -89,6 +90,8 @@ import type {
  * invalidate 的 key 与 useQuery 的 key 差一个字符、界面死活不刷新的问题。
  */
 export const qk = {
+  filing: (tid: string, appid: string) => ['filing', tid, appid] as const,
+  materials: (tid: string) => ['filing-materials', tid] as const,
   setupStatus: ['setup', 'status'] as const,
   me: ['auth', 'me'] as const,
   platformAdminUsers: ['admin-users'] as const,
@@ -1370,4 +1373,108 @@ export function useMPSaveProfile(appid: string) {
     },
     onSettled: () => qc.invalidateQueries({ queryKey: qk.mpProfile(appid) }),
   })
+}
+
+// 账号归属来自页面，查进度、字典、上传与写操作都须传入。资料库则始终属于整个空间。
+function filingPath(tid: string, appid: string, suffix = '', params: Record<string, string | number> = {}) {
+  return '/authorizers/' + encodeURIComponent(appid) + '/filing' + suffix + toQuery({ tenant_id: tid, ...params })
+}
+const materialPath = (tid: string) => '/tenants/' + encodeURIComponent(tid) + '/filing-materials'
+
+export function useFilingOverview(tid: string, appid: string, review?: Draft) {
+  return useQuery({
+    queryKey: [...qk.filing(tid, appid), 'overview', review?.id, review?.revision],
+    queryFn: ({ signal }) => apiGet<Overview>(filingPath(tid, appid), { signal }),
+    gcTime: 0, staleTime: 0, refetchOnReconnect: false,
+  })
+}
+
+export function useFilingDetail(tid: string, appid: string, id: string) {
+  return useQuery({
+    queryKey: [...qk.filing(tid, appid), 'applications', id],
+    queryFn: ({ signal }) => apiGet<Progress>(filingPath(tid, appid, '/applications/' + id), { signal }),
+    enabled: !!id, gcTime: 0, staleTime: 0,
+  })
+}
+
+export function useFilingDictionaries(tid: string, appid: string, keys: (keyof Dictionaries)[]) {
+  const results = useQueries({
+    queries: keys.map(key => ({
+      queryKey: [...qk.filing(tid, appid), 'options', key],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        apiGet<Dictionaries[typeof key]>(filingPath(tid, appid, '/options', { key }), { signal }),
+      gcTime: 0,
+    })),
+  })
+  const data: Partial<Dictionaries> = Object.fromEntries(results.map((result, i) => [keys[i], result.data ?? []]))
+  return { data, pending: results.some(q => q.isPending), failure: results.find(q => q.isError) }
+}
+
+type DraftInput = Pick<Draft, 'id' | 'revision' | 'kind' | 'step' | 'form'> & { ownership?: string; reuse?: Refs; remove?: string[] }
+type ActionInput = Pick<Draft, 'id' | 'revision'> & { action: string; confirm?: boolean; evidence?: string }
+
+export function useFilingActions(tid: string, appid: string) {
+  const client = useQueryClient()
+  const queryKey = qk.filing(tid, appid)
+  // 编辑时只标记失效，避免用另一端的快照覆盖当前输入。退出或失败后由办理页主动核对进度。
+  const onSettled = () => client.invalidateQueries({ queryKey: [...queryKey, 'overview'], refetchType: 'none' })
+  const refresh = useMutation({
+    mutationFn: () => apiPost<Overview>(filingPath(tid, appid, '/refresh')),
+    onSettled, gcTime: 0,
+  })
+  const save = useMutation({
+    mutationFn: ({ body, signal }: { body: DraftInput; signal?: AbortSignal }) =>
+      apiPost<Draft>(filingPath(tid, appid, '/draft'), body, { signal }),
+    onSettled, gcTime: 0,
+  })
+  const discard = useMutation({
+    mutationFn: ({ id, revision }: Progress) => apiDelete(filingPath(tid, appid, '/draft/' + id, { revision })),
+    onSettled, gcTime: 0,
+  })
+  const act = useMutation({
+    mutationFn: (input: ActionInput) => apiPost<Progress>(filingPath(tid, appid, '/actions'), input),
+    onSettled, gcTime: 0,
+  })
+  return { refresh: refresh.mutateAsync, save: save.mutateAsync, discard: discard.mutateAsync, act: act.mutateAsync,
+    latest: (signal: AbortSignal) => apiGet<Overview>(filingPath(tid, appid), { signal }) }
+}
+
+export function useFilingMaterials(tid: string, filter: Record<string, string | number>) {
+  return useQuery({
+    queryKey: [...qk.materials(tid), 'list', filter],
+    queryFn: ({ signal }) => apiGet<{ items: Material[]; total: number }>(materialPath(tid) + toQuery(filter), { signal }),
+    gcTime: 0, staleTime: 0,
+  })
+}
+
+export function useFilingMaterial(tid: string, id: string) {
+  return useQuery({
+    queryKey: [...qk.materials(tid), 'detail', id],
+    queryFn: ({ signal }) => apiGet<Material>(materialPath(tid) + '/' + id, { signal }),
+    gcTime: 0, staleTime: 0,
+  })
+}
+
+export function useAddFilingMaterial(tid: string, appid?: string) {
+  const client = useQueryClient()
+  const onSettled = () => client.invalidateQueries({ queryKey: qk.materials(tid) })
+  const add = useMutation({
+    mutationFn: ({ slot, form, signal }: { slot: string; form: CombinedData; signal: AbortSignal }) =>
+      apiPost<Material>(materialPath(tid), { slot, form }, { signal }),
+    onSettled, gcTime: 0,
+  })
+  const upload = useMutation({
+    mutationFn: async ({ slot, file, draft, signal }: { slot: string; file: File; draft?: Draft; signal: AbortSignal }) => {
+      const path = (suffix: string) => appid ? filingPath(tid, appid, suffix) : materialPath(tid) + suffix
+      const target = draft ? { slot, id: draft.id, revision: draft.revision } : { slot }
+      const token = await apiPost<UploadForm>(path('/upload-token'),
+        { ...target, name: file.name, content_type: file.type, size: file.size }, { signal })
+      signal.throwIfAborted()
+      const key = await uploadFile(token, file, signal)
+      signal.throwIfAborted()
+      return apiPost<Material>(path('/upload-confirm'), { ...target, key, ticket: token.ticket }, { signal })
+    },
+    onSettled, gcTime: 0,
+  })
+  return { upload: upload.mutateAsync, add: add.mutateAsync }
 }
