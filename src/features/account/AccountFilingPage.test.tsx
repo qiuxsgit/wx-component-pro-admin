@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { Providers } from '@/app/Providers'
 import { AppRoutes } from '@/app/router'
-import { emptyForm, type Draft, type Overview } from '@/lib/mpFiling'
+import { clearSubject, editPerson, emptyForm, type Draft, type Overview } from '@/lib/mpFiling'
 import { AccountFilingPage } from './AccountFilingPage'
 import { WorkspaceAccountLayout } from './AccountLayout'
 
@@ -38,6 +38,9 @@ const request = vi.fn(async (url: string, init: RequestInit) => {
     case '/authorizers/wxmini/filing/draft': {
       const body = JSON.parse(String(init.body))
       draft = { ...draft, form: body.form, step: body.step, revision: draft.revision + 1 }
+      const principal = draft.form.icp_subject.principal_info
+      if (principal.mobile) principal.mobile = '****' + principal.mobile.slice(-4)
+      for (const slot of body.remove ?? []) delete draft.refs[slot]
       return ok(draft)
     }
     case '/authorizers/wxmini/filing/draft/9007199254740993': return ok(null)
@@ -154,6 +157,7 @@ it('已支付二合一只按原单提交补件，不出现重复支付', async (
     actions: ['refill'], verification: 'verified', pay_url: 'https://pay.weixin.qq.com/' })
   const user = open()
   await user.click(await button('修改并重提'))
+  expect(await screen.findByText(/修改认证资料不会影响已通过的认证/)).toBeVisible()
   expect(screen.queryByText('前往微信支付')).toBeNull()
   await user.click(await button('确认补件并重提'))
   await waitFor(() => expect(writes('actions')).toEqual([{ id: draft.id, revision: 7, action: 'refill' }]))
@@ -328,4 +332,40 @@ it.each([
   await user.click(dialog.getByLabelText(label))
   await user.click(dialog.getByText('确认核实'))
   await waitFor(() => expect(writes('actions')).toEqual([{ id: draft.id, revision: 7, action: 'resolve', confirm: true, evidence }]))
+})
+
+it('更换兼任法人的主体负责人解除两份授权书，更换主体时解除居住证', () => {
+  const f = emptyForm('combined', overview.wechat)
+  f.icp_subject.principal_info = { name: '甲', certificate_number: '****5678' }
+  const refs = { subject_authorization: '1', applet_authorization: '2', applet_front: '3', residence_permit: '4' }
+  editPerson(f, refs, 'subject_principal', 'name', '乙')
+  expect(refs).toEqual({ applet_front: '3', residence_permit: '4' })
+  clearSubject(f, refs)
+  expect(refs).toEqual({})
+})
+
+it.each(['姓名', '证件号码', '改为主体负责人'])('更改法人%s后立即解除两份授权书，保留其他证件', async field => {
+  Object.assign(draft, { kind: 'icp', step: 2 })
+  draft.form.icp_subject.legal_person_info = { name: '甲', certificate_number: '****5678' }
+  draft.refs = { legal_person: '1', subject_authorization: '2', applet_authorization: '3', subject_front: '4' }
+  overview.current!.kind = 'icp'
+  const user = open()
+  await user.click(await button('继续填写'))
+  expect(screen.getAllByText('解除关联')).toHaveLength(3)
+  if (field === '改为主体负责人') await user.click(screen.getByLabelText('法定代表人与主体负责人不同'))
+  else fireEvent.change(screen.getAllByLabelText(field)[0], { target: { value: field === '姓名' ? '乙' : '987654' } })
+  expect(screen.getAllByText('解除关联')).toHaveLength(1)
+  if (field === '姓名') expect(screen.getAllByLabelText('证件号码')[0]).toHaveValue('')
+})
+
+it('先保存新手机号再解除证件关联，采用服务端掩码和清理后的引用', async () => {
+  Object.assign(draft, { kind: 'icp', step: 2, refs: { subject_front: '71' } })
+  overview.current!.kind = 'icp'
+  const user = open()
+  await user.click(await button('继续填写'))
+  const mobile = () => screen.getAllByLabelText('联系电话')[0]
+  fireEvent.change(mobile(), { target: { value: '13800005678' } })
+  await user.click(await button('解除关联'))
+  await waitFor(() => expect(mobile()).toHaveValue('****5678'))
+  expect(screen.queryByText('解除关联')).toBeNull()
 })

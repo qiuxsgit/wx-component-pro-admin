@@ -12,7 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { FileSlot, MaterialList } from '@/features/customers/TenantMaterials'
 import { ApiError, errorMessage } from '@/lib/api'
 import { formatTime } from '@/lib/format'
-import { combinedCustomerType, hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, states,
+import { clearLegalPersonRefs, combinedCustomerType, hintStep, invoices, kinds, label, materialQuery, missingStep, profiles, requiresAuthorization, states,
   type Category, type Dictionaries, type Draft, type Overview } from '@/lib/mpFiling'
 import { appFields, authFields, firstError, profileFields, type Field } from '@/lib/mpFilingFields'
 import { useFilingDictionaries, useFilingOverview } from '@/lib/queries'
@@ -134,7 +134,8 @@ export function FilingForm({ appid, tid, overview, initial, exit }: Props) {
   }
   function fields(list: Field[], slot?: string) {
     return <FilingFields fields={list} validate={validate} changed={() => {
-      if (slot) delete refs[slot]
+      if (slot === 'legal_person') clearLegalPersonRefs(refs)
+      else if (slot) delete refs[slot]
       change(next)
     }} />
   }
@@ -206,6 +207,7 @@ export function FilingForm({ appid, tid, overview, initial, exit }: Props) {
       <span role="status" className="text-muted">{status}{status !== '材料已入库' && <> · {draft.updated_by} · <Mono>{formatTime(draft.updated_at)}</Mono></>}</span>
     </div>
     <FilingSteps current={step - 1} titles={titles} />
+    {kind === 'combined' && draft.state === 'refill' && current?.auth_passed && <Alert>认证已通过，本次仅补交备案资料。修改认证资料不会影响已通过的认证。</Alert>}
     {current?.reason && <Alert tone="warn">{current.reason}</Alert>}
     {current?.hints?.map(h => <Alert key={h.key_name + h.error} tone="bad">
       {h.key_name} · {h.error} {h.suggest}
@@ -241,10 +243,8 @@ export function FilingForm({ appid, tid, overview, initial, exit }: Props) {
                 <label className="flex items-center gap-2"><input type="checkbox" checked={!!sub.legal_person_info} onChange={e => {
                   const changed = structuredClone(draft)
                   if (e.target.checked) changed.form.icp_subject.legal_person_info = {}
-                  else {
-                    delete changed.form.icp_subject.legal_person_info
-                    delete changed.refs.legal_person
-                  }
+                  else delete changed.form.icp_subject.legal_person_info
+                  clearLegalPersonRefs(changed.refs)
                   change(changed)
                 }} />法定代表人与主体负责人不同</label>
                 {sub.legal_person_info && profile('legal_person')}
