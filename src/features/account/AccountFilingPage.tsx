@@ -214,7 +214,7 @@ function Filing({ tid, appid }: { tid: string; appid: string }) {
         {!manage ? <Badge>仅可查看进度</Badge> : item ? <>
           {item.draft && <Button disabled={busy} onClick={() => setEditing(item.draft)}>
             {item.state === 'refill' ? '修改并重提' : item.verification === 'verified' ? '核对提交' : '继续填写'}</Button>}
-          {item.actions?.includes('resolve') && <Button variant="outline" disabled={busy} onClick={() => show('resolve')}>核实结果</Button>}
+          {item.actions?.includes('resolve') && !!item.resolve_evidence?.length && <Button variant="outline" disabled={busy} onClick={() => show('resolve')}>核实结果</Button>}
         </> : <div className="flex gap-2">
           <Button variant="link" disabled={busy} onClick={() => show('ways')}>{recommended ? '其他办理方式' : '查看办理条件'}</Button>
           {recommended && <Button disabled={busy} onClick={() => void start(recommended)}>开始办理</Button>}
@@ -258,9 +258,9 @@ function Filing({ tid, appid }: { tid: string; appid: string }) {
           {destructive && item && <p>{dialogTitles[dialog]}后，「{wechat.nickname || <Mono>{appid}</Mono>}」的{kinds[item.kind]}申请将无法继续。资料库中的资料和原件仍会保留。</p>}
           {dialog === 'resolve' && item && <>
             <p>请先与微信核实「{wechat.nickname}」<Mono>{appid}</Mono> 的{kinds[item.kind]}申请。此操作将按核实结果结束申请或恢复原单补件，并记录操作人与依据。</p>
-            <label className="flex items-center gap-2"><input type="radio" name="evidence" disabled={busy}
-              checked={evidence === 'not_received'} onChange={() => setEvidence('not_received')} />已核实微信未受理本次提交</label>
-            {!item.paid && !item.auth_passed && <label className="flex items-center gap-2"><input type="radio" name="evidence" disabled={busy}
+            {item.resolve_evidence?.includes('not_received') && <label className="flex items-center gap-2"><input type="radio" name="evidence" disabled={busy}
+              checked={evidence === 'not_received'} onChange={() => setEvidence('not_received')} />已核实微信未受理本次提交</label>}
+            {item.resolve_evidence?.includes('closed_by_wechat') && <label className="flex items-center gap-2"><input type="radio" name="evidence" disabled={busy}
               checked={evidence === 'closed_by_wechat'} onChange={() => setEvidence('closed_by_wechat')} />已向微信核实原流程已结束</label>}
           </>}
           {dialog === 'detail' && (detail.isError ? <ErrorBanner error={detail.error} onRetry={() => void detail.refetch()} /> : !detail.data ? <p>读取中…</p> :

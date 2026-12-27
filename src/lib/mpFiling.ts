@@ -57,6 +57,7 @@ export interface Draft {
   form: CombinedData; refs: Refs
 }
 export interface Progress extends Omit<Draft, 'step' | 'form' | 'refs'> {
+  resolve_evidence?: ('not_received' | 'closed_by_wechat')[]
   actions: string[] | null; reason?: string; paid: boolean; auth_passed: boolean; sms_verify_status?: number
   verification?: 'waiting' | 'verified' | 'failed' | 'expired'; verify_at?: string; verify_url?: string; auth_url?: string; pay_url?: string
   hints?: { key_name: string; error: string; suggest: string }[]; draft?: Draft
@@ -76,10 +77,16 @@ export interface Identity { name: string; node_list?: Identity[]; leaf_info?: { 
 export interface Dictionaries {
   subjects: Option[]; certificates: Option[]; districts: District[]; services: Option[]; approvals: Option[]; identities: Identity[]
 }
+export function combinedCustomerType(name?: string) {
+  if (name === '个人') return 15
+  if (name === '企业') return 1
+  if (name === '个体工商户') return 12
+}
+
 export function emptyForm(kind?: Kind, wx?: Wechat): CombinedData {
   return {
     auth_data: kind && kind !== 'icp' ? {
-      customer_type: wx?.principal_type === 0 ? 15 : 1, contact_info: {}, account_name_type: 1,
+      customer_type: kind === 'combined' ? undefined : wx?.principal_type === 0 ? 15 : 1, contact_info: {}, account_name_type: 1,
       account_name: kind === 'auth' && wx?.verified ? '' : wx?.nickname, invoice_info: { invoice_type: 1 },
     } : { contact_info: {} },
     icp_subject: { base_info: kind === 'combined' || kind === 'icp' ? { name: wx?.subject } : {}, organize_info: {}, principal_info: {} },
