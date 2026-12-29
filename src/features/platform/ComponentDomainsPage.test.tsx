@@ -1,9 +1,14 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { Providers } from '@/app/Providers'
 
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useComponentDomains } from '@/lib/queries'
+
+import { ComponentDomainDialog } from './ComponentDomainDialog'
 import { ComponentDomainsPage } from './ComponentDomainsPage'
 
 const server = { testing: ['api.cn', 'video.cn'], published: ['api.cn', 'old.cn'] }
@@ -12,7 +17,7 @@ const empty = { testing: [], published: [] }
 const ok = (data: unknown) => Response.json({ code: 200, data })
 const fail = (code: number, message: string) => Response.json({ code, message })
 
-function setup(handle?: (path: string, body: unknown) => Response | undefined) {
+function setup(handle?: (path: string, body: unknown) => Response | Promise<Response> | undefined) {
   const calls: string[] = []
   const writes: unknown[] = []
   let busy = false
@@ -191,4 +196,65 @@ it('统一发布完成后两类重新读取，取消待发布标记并回焦页�
   expect(await button('发布至全网')).toBeDisabled()
   expect(calls.slice(-3)).toEqual(['publish', 'server', 'business'])
   expect(await screen.findByRole('tab', { selected: true })).toHaveFocus()
+})
+
+it('写入超时后关闭弹窗会重新核对，核对失败不能用旧快照登记、覆盖或发布', async () => {
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  let reads = 0
+  const { user, writes } = setup((path, body) => {
+    if (body) return fail(502, '写入超时，待核实')
+    if (path !== 'server') return
+    if (++reads === 2) return pending
+    if (reads === 3) return ok({ ...server, testing: [...server.testing, 'new.cn'] })
+  })
+  await screen.findByText('api.cn')
+  await user.click(await button('登记域名'))
+  await user.type(screen.getByRole('textbox', { name: '域名' }), 'new.cn')
+  await user.click(await button('确认登记'))
+  await screen.findByText(/写入超时/)
+  await user.keyboard('{Escape}')
+  expect(await button('登记域名')).toBeDisabled()
+  expect(await button('发布至全网')).toBeDisabled()
+  finish(fail(502, '核对失败'))
+  await screen.findByText('核对失败')
+  expect(await button('登记域名')).toBeDisabled()
+  expect(screen.queryByRole('button', { name: '覆盖列表' })).toBeNull()
+  await user.click(await button('刷新'))
+  await screen.findByText('new.cn')
+  await user.click(await button('登记域名'))
+  await user.type(screen.getByRole('textbox', { name: '域名' }), 'new.cn')
+  expect(await screen.findByText('无变化')).toBeVisible()
+  expect(await button('确认登记')).toBeDisabled()
+  expect(writes).toHaveLength(1)
+})
+
+it('就地登记写入超时后返回选择，重新读取该类域名', async () => {
+  function Picker() {
+    const query = useComponentDomains('business')
+    const [editing, setEditing] = useState(true)
+    if (!query.isSuccess) return null
+    if (!editing) return <span>{query.data.testing?.join('、')}</span>
+    return <Dialog open><DialogContent>
+      <ComponentDomainDialog inline kind="business" operation="add" snapshot={query.data}
+        initialValues={['new.cn']} onClose={() => setEditing(false)} onSaved={vi.fn()} />
+    </DialogContent></Dialog>
+  }
+
+  let saved = false
+  const api = vi.fn(async (_url: string, init: RequestInit) => {
+    if (init.body) {
+      saved = true
+      throw new Error('timeout')
+    }
+    return ok({ ...business, testing: saved ? ['shop.cn', 'new.cn'] : ['shop.cn'] })
+  })
+  vi.stubGlobal('fetch', api)
+  const user = userEvent.setup()
+  render(<Providers><Picker /></Providers>)
+  await user.click(await button('确认登记'))
+  await screen.findByText(/请先刷新核对结果/)
+  await user.click(await button('返回选择'))
+  expect(await screen.findByText('shop.cn、new.cn')).toBeVisible()
+  expect(api.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'POST', 'GET'])
 })

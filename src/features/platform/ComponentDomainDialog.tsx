@@ -1,6 +1,6 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Mono } from '@/components/Mono'
 import { Alert } from '@/components/ui/alert'
@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { errorMessage } from '@/lib/api'
-import { getDomainConfirmFile, useChangeComponentDomains, useComponentDomains } from '@/lib/queries'
+import { getDomainConfirmFile, qk, useChangeComponentDomains, useComponentDomains } from '@/lib/queries'
 import type { ComponentDomainChange, ComponentDomains, DomainKind } from '@/lib/types'
 
 import { difference, domainLimits, domainNames, parseDomains, validDomain } from './domainValues'
@@ -64,6 +64,14 @@ export function ComponentDomainDialog({
   const [busy, setBusy] = useState(false)
   const query = useComponentDomains(kind, false)
   const change = useChangeComponentDomains(kind)
+  const client = useQueryClient()
+  const needsCheck = useRef(false)
+
+  // 取消、Esc 和就地登记返回选择都会卸载表单。清掉未核实的旧快照，仍在使用的列表立即重读。
+  useEffect(() => () => {
+    if (needsCheck.current) void client.resetQueries({ queryKey: qk.componentDomains(kind) })
+  }, [client, kind])
+
   const values = parseDomains(text)
   const invalid = values.filter(value => !validDomain(kind, value))
   const versions = both ? ['testing', 'published'] as const : ['testing'] as const
@@ -87,6 +95,7 @@ export function ComponentDomainDialog({
         const latest = await query.refetch({ throwOnError: true })
         const data = latest.data!
         if (refresh) {
+          needsCheck.current = false
           setBase(data)
           setProblem('')
           setConfirm(false)
@@ -104,11 +113,13 @@ export function ComponentDomainDialog({
         return
       }
       const expected = replacing ? { testing: base.testing!, published: both ? base.published! : undefined } : undefined
+      needsCheck.current = true
       const data = await change.mutateAsync({ action: operation, domains: values, include_published: both, expected })
       if (data.invalid?.length) {
         setProblem('微信返回无效域名：' + data.invalid.join('、'))
         return
       }
+      needsCheck.current = false
       onSaved(values, data, both)
     } catch (e) {
       setProblem(errorMessage(e))
