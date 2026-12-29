@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { Mono } from '@/components/Mono'
 import { Alert } from '@/components/ui/alert'
@@ -24,6 +24,7 @@ export function ProfileEditDialog({ field, data, appid, official, onClose }: {
   const [extra, setExtra] = useState<File[]>([])
   const [confirm, setConfirm] = useState(false)
   const check = useMPCheckName(appid)
+  const submitting = useRef(false)
   const save = useMPSaveProfile(appid, official)
   const value = text.trim()
   const personal = data.principal_type === 0
@@ -34,12 +35,14 @@ export function ProfileEditDialog({ field, data, appid, official, onClose }: {
     validSignature(value) && value !== original.trim()
 
   function submit() {
-    if (busy || !valid) return
+    if (submitting.current || busy || !valid) return
     if (field === '名称' && !confirm) {
       setConfirm(true)
       return
     }
+    submitting.current = true
     const options = {
+      onSettled: () => { submitting.current = false },
       onSuccess: (result: { pending: boolean; wording?: string } | null) => {
         const message = result?.pending ? '名称已提交微信审核，审核通过前仍显示原名称。' : `${field}已提交。`
         onClose(message + (result?.wording || ''))

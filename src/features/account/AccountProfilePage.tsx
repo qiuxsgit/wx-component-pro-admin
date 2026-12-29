@@ -54,7 +54,7 @@ function Settings({ appid, account, official }: { appid: string; account: Author
   function button(field: '名称' | '头像' | '简介', value: string | undefined, left?: number) {
     const blocked = field === '名称' && (audit?.audit_stat === 1 || !!data?.audit_error || unknownType)
     return <Button size="sm" variant="outline" disabled={blocked || left === 0}
-      onClick={() => { setNotice(''); if (data) setEdit({ field, data }) }}>
+      onClick={() => { setNotice(''); if (data) setEdit({ field, data: { ...data, nickname: data.nickname || account.nick_name } }) }}>
       {value ? '修改' : '设置'}{field}
     </Button>
   }

@@ -220,3 +220,28 @@ it('公众号简介提交后回读失败只重试读取，原有简介不会冒�
   expect(await screen.findByText('已生效简介')).toBeVisible()
   expect(writes).toEqual([['/oa/basic-info/signature', { signature: '已生效简介' }]])
 })
+
+it('公众号连续点击只写入一次，失败后允许修改并重新提交', async () => {
+  const post = vi.fn().mockReturnValueOnce('微信拒绝修改').mockReturnValue(null)
+  const { user, writes } = renderPage(info, undefined, post, 1)
+  await user.click(await screen.findByText('修改简介'))
+  const input = screen.getByRole('textbox')
+  await user.clear(input)
+  await user.type(input, '新的服务简介')
+  const save = screen.getByText('保存简介')
+  await act(async () => { save.click(); save.click() })
+  expect(writes).toHaveLength(1)
+  expect(await screen.findByText('微信拒绝修改')).toBeVisible()
+  expect(input).toHaveValue('新的服务简介')
+  await user.type(input, '。')
+  await user.click(save)
+  expect(await screen.findByText('简介已提交。')).toBeVisible()
+  expect(writes).toHaveLength(2)
+})
+
+it('微信未返回昵称时，公众号编辑弹窗仍标明账号名称和 AppID', async () => {
+  const { user } = renderPage({ ...info, nickname: '' }, undefined, null, 1)
+  await user.click(await screen.findByText('修改简介'))
+  expect(screen.getByRole('dialog')).toHaveTextContent('测试应用')
+  expect(screen.getByRole('dialog')).toHaveTextContent('wx123')
+})
