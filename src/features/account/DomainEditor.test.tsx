@@ -54,7 +54,9 @@ it('就地登记保留搜索、已选和手输，账号失败重试只保存账�
   let attempts = 0
   const { user, writes } = setup(false, (path, body) => {
     if (!body) return
-    if (path.startsWith('platform/')) return ok({ ...platform, testing: [...platform.testing, 'new.cn'] })
+    if (path.startsWith('platform/')) return ok({
+      testing: [...platform.testing, 'NEW.cn', 'New.cn'], published: ['API.cn', 'File.cn'], invalid: [],
+    })
     return ++attempts === 1 ? Response.json({ code: 400, subCode: 40005, message: '微信权限不足' }) : ok(null)
   })
   await screen.findByText('仅已保存')
@@ -151,12 +153,17 @@ it('业务域名查询失败提示检查授权，重试后区别空列表和生�
   expect(await button('新增业务域名')).toBeEnabled()
 })
 
-it.each(['断网', '服务器错误'])('服务器域名%s后回读失败保留草稿，核实已保存不重复写', async cause => {
+it.each(['断网', '服务器错误', '响应体中断'])('服务器域名%s后回读失败保留草稿，核实已保存不重复写', async cause => {
   let reads = 0
   const { user, writes } = setup(false, (path, body) => {
     if (!path.endsWith('/domain')) return
     if (body) {
       if (cause === '断网') throw new Error('网络中断')
+      if (cause === '响应体中断') {
+        const response = ok(null)
+        vi.spyOn(response, 'text').mockRejectedValue(new TypeError('terminated'))
+        return response
+      }
       return Response.json({ code: 500, subCode: 50001, message: '操作失败' })
     }
     if (++reads === 2) return denied()
@@ -167,7 +174,9 @@ it.each(['断网', '服务器错误'])('服务器域名%s后回读失败保留�
   await user.click(await button('编辑域名'))
   await user.type(screen.getByLabelText(/^上传域名/), 'https://new.cn')
   await user.click(await save())
-  await user.click(await button('刷新核对'))
+  const refresh = await button('刷新核对')
+  expect(await save()).toBeDisabled()
+  await user.click(refresh)
   expect(await save()).toBeDisabled()
   expect(screen.getByLabelText(/^上传域名/)).toHaveValue('https://new.cn')
   await user.click(await button('刷新核对'))

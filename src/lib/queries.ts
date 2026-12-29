@@ -827,7 +827,8 @@ export function useMPSync(appid: string) {
 
 // MPFail 对未收到微信确认的请求可能返回 500。40005 表示微信明确拒绝。
 export function domainWriteUnknown(error: unknown) {
-  return error instanceof ApiError && (error.isTransport || (error.code >= 500 && error.subCode !== 40005))
+  if (!(error instanceof ApiError)) return error != null
+  return error.isTransport || (error.code >= 500 && error.subCode !== 40005)
 }
 
 export function useBusinessDomains(appid: string) {
@@ -1519,13 +1520,19 @@ function serialDomainRequest<T>(request: () => Promise<T>) {
   return next
 }
 
+function normalizeComponentDomains(data: ComponentDomains): ComponentDomains {
+  const normalize = (list: string[] | null) => list && [...new Set(list.map(domain => domain.toLowerCase()))]
+  return { ...data, testing: normalize(data.testing), published: normalize(data.published) }
+}
+
 export function useComponentDomains(kind: DomainKind, enabled = true) {
   return useQuery({
     queryKey: qk.componentDomains(kind),
     enabled,
     staleTime: 0,
     refetchOnReconnect: false,
-    queryFn: () => serialDomainRequest(() => apiGet<ComponentDomains>(`/platform/domains/${kind}`)),
+    queryFn: () => serialDomainRequest(() => apiGet<ComponentDomains>(`/platform/domains/${kind}`))
+      .then(normalizeComponentDomains),
   })
 }
 
@@ -1533,7 +1540,8 @@ export function useChangeComponentDomains(kind: DomainKind) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (input: ComponentDomainChange) =>
-      serialDomainRequest(() => apiPost<ComponentDomains>(`/platform/domains/${kind}`, input)),
+      serialDomainRequest(() => apiPost<ComponentDomains>(`/platform/domains/${kind}`, input))
+        .then(normalizeComponentDomains),
     onSuccess: data => client.setQueryData(qk.componentDomains(kind), data),
     onSettled: () => client.invalidateQueries({ queryKey: qk.componentDomains(kind), refetchType: 'none' }),
   })

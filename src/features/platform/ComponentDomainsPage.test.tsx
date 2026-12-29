@@ -43,6 +43,24 @@ afterEach(() => {
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 
+it('两版忽略大小写和重复项，批量移除预览与提交一致且保留端口', async () => {
+  const { user, writes } = setup((path, body) => path === 'server' && !body ? ok({
+    testing: ['API.example.com:443', 'b.example.com', 'Api.example.com:443'],
+    published: ['api.example.com:443', 'B.example.com', 'b.example.com'],
+    invalid: [],
+  }) : ok(empty))
+  const table = within(await screen.findByRole('table'))
+  expect(table.getAllByRole('row')).toHaveLength(3)
+  expect(await button('发布至全网')).toBeDisabled()
+  await user.click(table.getByLabelText('api.example.com:443'))
+  await user.click(table.getByLabelText('b.example.com'))
+  await user.click(await button('移除所选（2）'))
+  await user.click(screen.getByLabelText('测试版和全网发布版'))
+  expect(within(await screen.findByRole('dialog')).getAllByText('api.example.com:443、b.example.com')).toHaveLength(2)
+  await user.click(await button('确认移除'))
+  expect(writes).toEqual([{ action: 'delete', domains: ['api.example.com:443', 'b.example.com'], include_published: true }])
+})
+
 it('并集按结果编号，重新串行读取两类，搜索和勾选不裁剪发布快照，取消不提交', async () => {
   const { user, calls, writes } = setup(path => path === 'publish' ? fail(409, '两版快照已变化') : undefined)
   const table = within(await screen.findByRole('table'))
