@@ -1035,3 +1035,25 @@ export interface MPProfile {
   audit?: { nickname: string; audit_stat: 1 | 2 | 3; fail_reason?: string }
   audit_error?: string
 }
+
+export type DomainKind = 'server' | 'business'
+
+export interface ComponentDomains {
+  testing: string[] | null
+  published: string[] | null
+  invalid: string[] | null
+}
+
+export interface ComponentDomainChange {
+  action: 'add' | 'delete' | 'set'
+  domains: string[]
+  include_published: boolean
+  expected?: { testing: string[]; published?: string[] }
+}
+
+export type DomainPublishInput = Record<DomainKind, { testing: string[]; published: string[] }>
+export type DomainPublishResult = Record<DomainKind, {
+  status: 'published' | 'unchanged' | 'failed' | 'unknown' | 'not_run'
+  snapshot: ComponentDomains | null
+  message: string
+}>

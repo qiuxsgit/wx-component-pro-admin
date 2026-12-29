@@ -56,6 +56,8 @@ const SystemSettingsPage = lazy(() => import('@/features/platform/SystemSettings
   .then(({ SystemSettingsPage }) => ({ default: SystemSettingsPage })))
 const PublicSitePage = lazy(() => import('@/features/platform/PublicSitePage')
   .then(({ PublicSitePage }) => ({ default: PublicSitePage })))
+const ComponentDomainsPage = lazy(() => import('@/features/platform/ComponentDomainsPage')
+  .then(({ ComponentDomainsPage }) => ({ default: ComponentDomainsPage })))
 const TemplatesPage = lazy(() => import('@/features/platform/TemplatesPage')
   .then(({ TemplatesPage }) => ({ default: TemplatesPage })))
 
@@ -171,6 +173,7 @@ export function AppRoutes() {
           <Route path="platform/token-audit" element={<TokenAuditPage />} />
           <Route path="platform/authorize" element={<Navigate to="/" replace />} />
           <Route path="platform/templates" element={<TemplatesPage />} />
+          <Route path="platform/domains" element={<ComponentDomainsPage />} />
           <Route path="platform/reconcile" element={<ReconcilePage />} />
           <Route path="platform/sms-providers" element={<SmsProvidersPage />} />
           <Route path="platform/file-storage" element={<FileStoragePage />} />

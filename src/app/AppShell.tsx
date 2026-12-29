@@ -27,6 +27,7 @@ const navigation: MenuGroup[] = [
   ] },
   { label: '微信服务', icon: MessagesSquare, links: [
     { to: '/platform/templates', label: '代码模板库' },
+    { to: '/platform/domains', label: '服务商域名' },
     { to: '/platform/reconcile', label: '授权对账' },
     { to: '/platform/callback-events', label: '回调流水' },
     { to: '/platform/token-audit', label: '令牌流水' },

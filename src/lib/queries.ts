@@ -36,6 +36,11 @@ import type {
   CallbackEventFilter,
   CallbackEventPage,
   CodeTemplate,
+  ComponentDomainChange,
+  ComponentDomains,
+  DomainKind,
+  DomainPublishInput,
+  DomainPublishResult,
   CustomerAccount,
   CustomerPage,
   DashboardData,
@@ -90,6 +95,7 @@ import type {
  * invalidate 的 key 与 useQuery 的 key 差一个字符、界面死活不刷新的问题。
  */
 export const qk = {
+  componentDomains: (kind: DomainKind) => ['platform', 'domains', kind] as const,
   filing: (tid: string, appid: string) => ['filing', tid, appid] as const,
   materials: (tid: string) => ['filing-materials', tid] as const,
   setupStatus: ['setup', 'status'] as const,
@@ -1477,4 +1483,48 @@ export function useAddFilingMaterial(tid: string, appid?: string) {
     onSettled, gcTime: 0,
   })
   return { upload: upload.mutateAsync, add: add.mutateAsync }
+}
+
+// 微信两类域名共用一把锁。读写串行，前一次失败不阻塞下一次。
+let domainQueue = Promise.resolve()
+function serialDomainRequest<T>(request: () => Promise<T>) {
+  const next = domainQueue.then(request)
+  domainQueue = next.then(() => undefined, () => undefined)
+  return next
+}
+
+export function useComponentDomains(kind: DomainKind, enabled = true) {
+  return useQuery({
+    queryKey: qk.componentDomains(kind),
+    enabled,
+    staleTime: 0,
+    refetchOnReconnect: false,
+    queryFn: () => serialDomainRequest(() => apiGet<ComponentDomains>(`/platform/domains/${kind}`)),
+  })
+}
+
+export function useChangeComponentDomains(kind: DomainKind) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ComponentDomainChange) =>
+      serialDomainRequest(() => apiPost<ComponentDomains>(`/platform/domains/${kind}`, input)),
+    onSuccess: data => client.setQueryData(qk.componentDomains(kind), data),
+    onSettled: () => client.invalidateQueries({ queryKey: qk.componentDomains(kind), refetchType: 'none' }),
+  })
+}
+
+export function usePublishComponentDomains() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: DomainPublishInput) =>
+      serialDomainRequest(() => apiPost<DomainPublishResult>('/platform/domains/publish', input)),
+    onSettled: async () => {
+      await client.invalidateQueries({ queryKey: qk.componentDomains('server') })
+      await client.invalidateQueries({ queryKey: qk.componentDomains('business') })
+    },
+  })
+}
+
+export function getDomainConfirmFile() {
+  return apiGet<{ file_name: string; file_content: string }>('/platform/domains/business/confirm-file')
 }
