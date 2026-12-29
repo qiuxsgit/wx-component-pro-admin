@@ -55,7 +55,7 @@ it('就地登记保留搜索、已选和手输，账号失败重试只保存账�
   const { user, writes } = setup(false, (path, body) => {
     if (!body) return
     if (path.startsWith('platform/')) return ok({ ...platform, testing: [...platform.testing, 'new.cn'] })
-    return ++attempts === 1 ? denied() : ok(null)
+    return ++attempts === 1 ? Response.json({ code: 400, subCode: 40005, message: '微信权限不足' }) : ok(null)
   })
   await screen.findByText('仅已保存')
   await user.click(await button('编辑域名'))
@@ -149,4 +149,66 @@ it('业务域名查询失败提示检查授权，重试后区别空列表和生�
   expect(await screen.findByText('无域名')).toBeVisible()
   expect(screen.getByText('微信未返回生效域名')).toBeVisible()
   expect(await button('新增业务域名')).toBeEnabled()
+})
+
+it.each(['断网', '服务器错误'])('服务器域名%s后回读失败保留草稿，核实已保存不重复写', async cause => {
+  let reads = 0
+  const { user, writes } = setup(false, (path, body) => {
+    if (!path.endsWith('/domain')) return
+    if (body) {
+      if (cause === '断网') throw new Error('网络中断')
+      return Response.json({ code: 500, subCode: 50001, message: '操作失败' })
+    }
+    if (++reads === 2) return denied()
+    if (reads === 3) return ok({ configured: null, effective: null })
+    if (reads === 4) return ok({ configured: { ...configured, uploaddomain: ['https://new.cn'] }, effective: null })
+  })
+  await screen.findByText('仅已保存')
+  await user.click(await button('编辑域名'))
+  await user.type(screen.getByLabelText(/^上传域名/), 'https://new.cn')
+  await user.click(await save())
+  await user.click(await button('刷新核对'))
+  expect(await save()).toBeDisabled()
+  expect(screen.getByLabelText(/^上传域名/)).toHaveValue('https://new.cn')
+  await user.click(await button('刷新核对'))
+  expect(await screen.findByText(/已核实本次变更/)).toBeVisible()
+  expect(await save()).toBeDisabled()
+  expect(writes).toHaveLength(1)
+})
+
+it('业务域名超时后回读失败禁止重发，刷新只重试仍存在的删除项', async () => {
+  let reads = 0
+  const { user, writes } = setup(true, (path, body) => {
+    if (!path.endsWith('/business-domain')) return
+    if (body) return Response.json({ code: 502, message: '结果待核实' })
+    if (++reads === 2) return denied()
+    return ok({ configured: reads === 1 ? ['https://a.cn', 'https://b.cn'] : ['https://b.cn'], effective: null })
+  })
+  await screen.findByText('https://a.cn')
+  await user.click(await button('移除业务域名'))
+  await user.click(screen.getByLabelText('https://a.cn'))
+  await user.click(screen.getByLabelText('https://b.cn'))
+  await user.click(await save())
+  const refresh = await button('刷新核对')
+  expect(await save()).toBeDisabled()
+  await user.click(refresh)
+  await waitFor(() => expect(screen.queryByLabelText('https://a.cn')).toBeNull())
+  await user.click(await save())
+  expect(writes[1]).toEqual(['authorizers/wx1/business-domain', { action: 'delete', domains: ['https://b.cn'] }])
+})
+
+it.each(['旧配置', '失败', '缺失'])('服务器域名保存后回读%s，不显示已一致', async scenario => {
+  let submitted = false
+  const { user } = setup(false, (path, body) => {
+    if (!path.endsWith('/domain')) return
+    if (body) { submitted = true; return ok(null) }
+    if (submitted && scenario === '失败') return denied()
+    return ok({ configured: submitted && scenario === '缺失' ? null : configured, effective: configured })
+  })
+  await screen.findByText(/与生效域名一致/)
+  await user.click(await button('编辑域名'))
+  await user.type(screen.getByLabelText(/^上传域名/), 'https://new.cn')
+  await user.click(await save())
+  expect(await screen.findByText(/微信已接受，配置待核实/)).toBeVisible()
+  expect(screen.queryByText(/与生效域名一致/)).toBeNull()
 })

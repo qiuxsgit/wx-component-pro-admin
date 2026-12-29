@@ -14,27 +14,34 @@ import {
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { parseDomains, validDomain } from '@/features/platform/domainValues'
-import { useAuthorizer, useBusinessDomains, useChangeBusinessDomains } from '@/lib/queries'
+import { domainWriteUnknown, useAuthorizer, useBusinessDomains, useChangeBusinessDomains } from '@/lib/queries'
 
 import { DomainPicker } from './DomainPicker'
 
 type Change = { action: 'add' | 'delete'; domains: string[] }
 
-function BusinessDialog({ appid, configured, action, onSaved }: {
+function matches(configured: string[], change: Change) {
+  return change.domains.every(x => configured.includes(x) === (change.action === 'add'))
+}
+
+function BusinessDialog({ appid, configured, action, query, onSaved }: {
   appid: string
   configured: string[] | null
+  query: ReturnType<typeof useBusinessDomains>
   action: Change['action']
   onSaved: (change: Change) => void
 }) {
   const account = useAuthorizer(appid)
   const save = useChangeBusinessDomains(appid)
+  const uncertain = domainWriteUnknown(save.error)
+  const blocked = uncertain && (!query.isSuccess || query.isFetching || !configured)
   const [registered, setRegistered] = useState(false)
   const [draft, setDraft] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const values = parseDomains(draft)
   const deleting = action === 'delete'
   const verb = deleting ? '移除' : '新增'
-  const domains = deleting ? selected : values.filter(x => !configured?.includes(x))
+  const domains = deleting ? selected.filter(x => configured?.includes(x)) : values.filter(x => !configured?.includes(x))
   const invalid = domains.some(x => !x.startsWith('https://') || !validDomain('business', x.slice(8)))
 
   return <DialogContent className="w-[min(36rem,calc(100vw-2rem))]" closeDisabled={save.isPending}>
@@ -63,7 +70,7 @@ function BusinessDialog({ appid, configured, action, onSaved }: {
           className="w-full rounded-md border border-border-strong bg-bg px-3 py-2 font-mono text-xs text-fg focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-bad"
           aria-invalid={invalid} spellCheck={false} placeholder="https://shop.example.com" disabled={save.isPending} />
         <p className={invalid ? 'text-xs text-bad' : 'text-xs text-muted'}>每行一个 HTTPS 域名，可用已登记域名的子域名，不能带端口或路径。</p>
-        {registered && <Alert tone="ok">已登记到服务商，尚未保存到小程序。取消编辑不会撤销登记。</Alert>}
+        {registered && !uncertain && <Alert tone="ok">已登记到服务商，尚未保存到小程序。取消编辑不会撤销登记。</Alert>}
       </div>}
       <div aria-live="polite" className="space-y-1 rounded-md border border-border bg-raised p-3 text-[13px]">
         <h3 className="font-medium">本次变更</h3>
@@ -71,11 +78,15 @@ function BusinessDialog({ appid, configured, action, onSaved }: {
           : <p className="text-muted">暂无变更</p>}
       </div>
       {domains.length > 300 && <Alert tone="bad">每次最多提交 300 个业务域名。</Alert>}
-      {save.isError && <ErrorBanner title="保存业务域名失败，请检查小程序授权" error={save.error} />}
+      {blocked ? <Alert tone="warn">提交结果待核实，未能读取最新配置。
+        <Button variant="link" disabled={query.isFetching} onClick={() => void query.refetch()}>刷新核对</Button>
+      </Alert> : uncertain && configured && save.variables && matches(configured, save.variables)
+        ? <Alert tone="ok">已核实本次变更，微信配置与提交内容一致。</Alert>
+        : save.isError && <ErrorBanner title={uncertain ? '已刷新微信配置，请核对剩余变更后再保存' : '保存业务域名失败，请检查小程序授权'} error={save.error} />}
     </DialogBody>
     <DialogFooter>
       <DialogClose asChild><Button variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
-      <Button variant={deleting ? 'danger' : 'default'} disabled={!domains.length || invalid || domains.length > 300 || save.isPending}
+      <Button variant={deleting ? 'danger' : 'default'} disabled={!domains.length || invalid || domains.length > 300 || save.isPending || blocked}
         onClick={() => save.mutate({ action, domains }, { onSuccess: () => onSaved({ action, domains }) })}>
         {save.isPending ? '保存中…' : '保存到此小程序'}
       </Button>
@@ -100,7 +111,7 @@ export function BusinessDomainEditor({ appid }: { appid: string }) {
   const data = query.data
   const configured = data?.configured
   const effective = data?.effective
-  const verified = query.isSuccess && configured && saved?.domains.every(x => configured.includes(x) === (saved.action === 'add'))
+  const verified = query.isSuccess && configured && saved && matches(configured, saved)
 
   return <Card>
     <CardHeader className="flex flex-wrap items-start justify-between gap-3">
@@ -118,7 +129,7 @@ export function BusinessDomainEditor({ appid }: { appid: string }) {
                 {op === 'add' ? '新增' : '移除'}业务域名
               </Button>
             </DialogTrigger>
-            {action === op && data && <BusinessDialog action={op} appid={appid} configured={data.configured}
+            {action === op && data && <BusinessDialog query={query} action={op} appid={appid} configured={data.configured}
               onSaved={change => { setSaved(change); setAction(undefined) }} />}
           </Dialog>
         ))}

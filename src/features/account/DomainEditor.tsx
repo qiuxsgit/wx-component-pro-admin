@@ -14,7 +14,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useAuthorizer, useMPDomains, useMPSetDomains } from '@/lib/queries'
+import { domainWriteUnknown, useAuthorizer, useMPDomains, useMPSetDomains } from '@/lib/queries'
 import type { Domains } from '@/lib/types'
 
 import { DomainPicker } from './DomainPicker'
@@ -32,6 +32,11 @@ function difference(left: string[], right: string[]) {
   return left.filter((value) => !right.includes(value))
 }
 
+function matches(configured: Domains, submitted: Domains) {
+  return fields.every(({ key }) => !difference(configured[key], submitted[key]).length
+    && !difference(submitted[key], configured[key]).length)
+}
+
 function validDomain(value: string, scheme: DomainField['scheme']) {
   const prefix = scheme + '://'
   if (!value.startsWith(prefix) || /[/?#@\s\\]/.test(value.slice(prefix.length))) return false
@@ -39,11 +44,14 @@ function validDomain(value: string, scheme: DomainField['scheme']) {
 }
 
 function DomainDialog({
-  appid, configured, onSaved,
-}: { appid: string; configured: Domains; onSaved: () => void }) {
+  appid, configured, query, onSaved,
+}: { appid: string; configured: Domains; query: ReturnType<typeof useMPDomains>; onSaved: (submitted: Domains) => void }) {
   const account = useAuthorizer(appid)
   const [registered, setRegistered] = useState(false)
   const save = useMPSetDomains(appid)
+  const uncertain = domainWriteUnknown(save.error)
+  const latest = query.isSuccess && !query.isFetching && query.data.configured
+  const blocked = uncertain && !latest
   const [draft, setDraft] = useState(() =>
     Object.fromEntries(fields.map(({ key }) => [key, configured[key].join('\n')])) as Record<keyof Domains, string>,
   )
@@ -62,10 +70,10 @@ function DomainDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!changed || invalid || save.isPending) return
+    if (!changed || invalid || save.isPending || blocked) return
     const payload = { ...configured }
     for (const { key, values } of entries) payload[key] = values
-    save.mutate({ action: 'set', ...payload }, { onSuccess: onSaved })
+    save.mutate({ action: 'set', ...payload }, { onSuccess: () => onSaved(payload) })
   }
 
   return (
@@ -101,7 +109,7 @@ function DomainDialog({
               </div>
             ))}
           </div>
-          {registered && <Alert tone="ok">已登记到服务商，尚未保存到小程序。取消编辑不会撤销登记。</Alert>}
+          {registered && !uncertain && <Alert tone="ok">已登记到服务商，尚未保存到小程序。取消编辑不会撤销登记。</Alert>}
           <div aria-live="polite" className="space-y-1 rounded-md border border-border bg-raised p-3 text-[13px]">
             <h3 className="font-medium">本次变更</h3>
             {changed ? (
@@ -113,12 +121,16 @@ function DomainDialog({
               </ul>
             ) : <p className="text-muted">暂无变更</p>}
           </div>
-          {save.isError && <ErrorBanner title="保存域名失败，请检查小程序授权" error={save.error} />}
+          {blocked ? <Alert tone="warn">提交结果待核实，未能读取最新配置。
+            <Button type="button" variant="link" disabled={query.isFetching} onClick={() => void query.refetch()}>刷新核对</Button>
+          </Alert> : uncertain && latest && save.variables && matches(latest, save.variables)
+            ? <Alert tone="ok">已核实本次变更，微信配置与提交内容一致。</Alert>
+            : save.isError && <ErrorBanner title={uncertain ? '已刷新微信配置，请核对变更后再保存' : '保存域名失败，请检查小程序授权'} error={save.error} />}
         </form>
       </DialogBody>
       <DialogFooter>
         <DialogClose asChild><Button variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
-        <Button type="submit" form="domain-edit-form" disabled={!changed || invalid || save.isPending}>
+        <Button type="submit" form="domain-edit-form" disabled={!changed || invalid || save.isPending || blocked}>
           {save.isPending ? '保存中…' : '保存到此小程序'}
         </Button>
       </DialogFooter>
@@ -145,16 +157,17 @@ function DomainValues({
 export function DomainEditor({ appid }: { appid: string }) {
   const { search } = useLocation()
   const query = useMPDomains(appid)
-  const [open, setOpen] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const [initial, setInitial] = useState<Domains>()
+  const [saved, setSaved] = useState<Domains>()
   const domains = query.data
   const configured = domains?.configured
   const effective = domains?.effective
+  const unverified = saved && (!query.isSuccess || !configured || !matches(configured, saved))
   const pending = configured && effective && fields.some(({ key }) => difference(configured[key], effective[key]).length)
   const extra = configured && effective && fields.some(({ key }) => difference(effective[key], configured[key]).length)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={!!initial} onOpenChange={open => setInitial(open && configured ? configured : undefined)}>
       <Card>
         <CardHeader className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -169,7 +182,8 @@ export function DomainEditor({ appid }: { appid: string }) {
         <CardContent className="space-y-3">
           {query.isError && <ErrorBanner title="域名配置加载失败，请检查小程序授权" error={query.error} onRetry={() => void query.refetch()} />}
           {query.isPending && <Skeleton className="h-48 w-full" />}
-          {saved && <Alert tone="ok" role="status">微信已接受服务器域名配置，请核对生效列表。</Alert>}
+          {saved && (unverified ? <Alert tone="warn">微信已接受，配置待核实。请刷新微信状态。</Alert>
+            : <Alert tone="ok" role="status">微信已接受服务器域名配置，请核对生效列表。</Alert>)}
           {domains && <>
             {!configured && <Alert tone="warn">微信未返回服务器域名配置，请刷新核对。</Alert>}
             {!effective ? <Alert tone="idle">微信暂未返回生效域名。可刷新状态重试。</Alert>
@@ -177,7 +191,7 @@ export function DomainEditor({ appid }: { appid: string }) {
                 <Link className="ml-2 text-accent underline-offset-4 hover:underline" to={{ pathname: '../versions', search }}>查看版本与发布</Link>
               </Alert>
                 : extra ? <Alert tone="idle">生效列表包含当前保存列表以外的域名。</Alert>
-                  : configured && <Alert tone="ok">微信已保存的配置与生效域名一致。</Alert>}
+                  : configured && !unverified && query.isSuccess && <Alert tone="ok">微信已保存的配置与生效域名一致。</Alert>}
             <Table>
               <TableHeader><TableRow>
                 <TableHead className="w-14">序号</TableHead>
@@ -201,9 +215,9 @@ export function DomainEditor({ appid }: { appid: string }) {
           </>}
         </CardContent>
       </Card>
-      {open && configured && <DomainDialog appid={appid} configured={configured} onSaved={() => {
-        setSaved(true)
-        setOpen(false)
+      {initial && <DomainDialog appid={appid} configured={configured ?? initial} query={query} onSaved={submitted => {
+        setSaved(submitted)
+        setInitial(undefined)
       }} />}
     </Dialog>
   )

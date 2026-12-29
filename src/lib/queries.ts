@@ -825,6 +825,11 @@ export function useMPSync(appid: string) {
   })
 }
 
+// MPFail 对未收到微信确认的请求可能返回 500。40005 表示微信明确拒绝。
+export function domainWriteUnknown(error: unknown) {
+  return error instanceof ApiError && (error.isTransport || (error.code >= 500 && error.subCode !== 40005))
+}
+
 export function useBusinessDomains(appid: string) {
   return useQuery({
     queryKey: qk.businessDomains(appid),
@@ -838,7 +843,9 @@ export function useChangeBusinessDomains(appid: string) {
   return useMutation({
     mutationFn: (body: { action: 'add' | 'delete'; domains: string[] }) =>
       apiPost<null>(`/authorizers/${encodeURIComponent(appid)}/business-domain`, body),
-    onSettled: () => client.invalidateQueries({ queryKey: qk.businessDomains(appid) }),
+    onSettled: (_, error) => {
+      if (!error || domainWriteUnknown(error)) return client.invalidateQueries({ queryKey: qk.businessDomains(appid) })
+    },
   })
 }
 
@@ -855,8 +862,8 @@ export function useMPSetDomains(appid: string) {
   return useMutation({
     mutationFn: (body: { action: string } & Domains) =>
       apiPost<Domains>(`/authorizers/${encodeURIComponent(appid)}/domain`, body),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.mpDomains(appid) })
+    onSettled: (_, error) => {
+      if (!error || domainWriteUnknown(error)) return qc.invalidateQueries({ queryKey: qk.mpDomains(appid) })
     },
   })
 }
