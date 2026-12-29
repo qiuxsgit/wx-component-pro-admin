@@ -45,6 +45,7 @@ const permissionNames: Record<string, string> = {
   'mp.filing.manage': '办理小程序认证与备案',
   'mp.material.view': '查看和复用认证与备案资料',
   'mp.material.delete': '删除认证与备案资料',
+  'oa.profile.manage': '管理公众号基本信息',
   'mp.profile.manage': '管理小程序基本信息',
   'mp.code.commit': '提交模板代码',
   'mp.category.manage': '管理服务类目和资质',
