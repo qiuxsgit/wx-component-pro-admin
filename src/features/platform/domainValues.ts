@@ -8,6 +8,11 @@ export function parseDomains(text: string) {
   return [...new Set(text.toLowerCase().split(/[;；\s]+/).filter(Boolean))]
 }
 
+export function parseComponentDomains(kind: DomainKind, text: string) {
+  const scheme = kind === 'server' ? /^(https|wss):\/\// : /^https:\/\//
+  return [...new Set(parseDomains(text).map(value => value.replace(scheme, '').replace(/\/$/, '')))]
+}
+
 // 服务商存裸域名，只有服务器域名允许显式端口。
 export function validDomain(kind: DomainKind, value: string) {
   const [host, port, extra] = value.split(':')

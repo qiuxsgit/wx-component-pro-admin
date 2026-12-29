@@ -13,7 +13,7 @@ import { errorMessage } from '@/lib/api'
 import { getDomainConfirmFile, qk, useChangeComponentDomains, useComponentDomains } from '@/lib/queries'
 import type { ComponentDomainChange, ComponentDomains, DomainKind } from '@/lib/types'
 
-import { difference, domainLimits, domainNames, parseDomains, validDomain } from './domainValues'
+import { difference, domainLimits, domainNames, parseComponentDomains, validDomain } from './domainValues'
 
 export function DownloadDomainFile() {
   const download = useMutation({
@@ -72,7 +72,7 @@ export function ComponentDomainDialog({
     if (needsCheck.current) void client.resetQueries({ queryKey: qk.componentDomains(kind) })
   }, [client, kind])
 
-  const values = parseDomains(text)
+  const values = parseComponentDomains(kind, text)
   const invalid = values.filter(value => !validDomain(kind, value))
   const versions = both ? ['testing', 'published'] as const : ['testing'] as const
   const changes = versions.map(version => {
@@ -141,7 +141,7 @@ export function ComponentDomainDialog({
           <textarea id="entries" className="w-full rounded-md border border-border-strong bg-bg px-3 py-2 font-mono text-xs text-fg focus-visible:outline-2 focus-visible:outline-accent"
             readOnly={deleting} rows={deleting ? 2 : 5} value={text} onChange={e => setText(e.target.value)}
             placeholder={kind === 'server' ? 'api.example.com' : 'shop.example.com'} />
-          {!deleting && <p className="text-xs text-muted">每行一个或用分号分隔，不含协议和路径。{kind === 'server' ? '请填写已备案的域名。' : '业务域名不能含端口。'}</p>}
+          {!deleting && <p className="text-xs text-muted">每行一个或用分号分隔。可填域名或粘贴 {kind === 'server' ? 'HTTPS、WSS' : 'HTTPS'} 地址，自动去掉协议和末尾的 /。请勿填写具体路径。{kind === 'server' ? '请填写已备案的域名。' : '业务域名不能含端口。'}</p>}
         </div>
         {kind === 'business' && !deleting && <div className="flex items-center justify-between gap-2 text-[13px] text-muted">
           请先将校验文件部署到网站根目录并确保可访问。<DownloadDomainFile />

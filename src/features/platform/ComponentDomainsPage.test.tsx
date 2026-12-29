@@ -43,6 +43,21 @@ afterEach(() => {
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 
+it('登记服务商域名时兼容 HTTPS 和 WSS，预览及提交只保留域名与显式端口', async () => {
+  const { user, writes } = setup()
+  await screen.findByText('api.cn')
+  await user.click(await button('登记域名'))
+  const input = screen.getByRole('textbox', { name: '域名' })
+  await user.type(input, 'https://gateway.example.cn/path')
+  expect(await button('确认登记')).toBeDisabled()
+  await user.clear(input)
+  await user.type(input, 'https://Gateway.example.cn/;gateway.example.cn;wss://ws.example.cn:443;api.cn')
+  await user.click(screen.getByLabelText('测试版和全网发布版'))
+  expect(within(await screen.findByRole('dialog')).getAllByText('gateway.example.cn、ws.example.cn:443')).toHaveLength(2)
+  await user.click(await button('确认登记'))
+  expect(writes).toEqual([{ action: 'add', domains: ['gateway.example.cn', 'ws.example.cn:443', 'api.cn'], include_published: true }])
+})
+
 it('两版忽略大小写和重复项，批量移除预览与提交一致且保留端口', async () => {
   const { user, writes } = setup((path, body) => path === 'server' && !body ? ok({
     testing: ['API.example.com:443', 'b.example.com', 'Api.example.com:443'],
