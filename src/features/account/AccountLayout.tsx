@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/api'
-import { ACCOUNT_TYPE_MINI, accountTypeLabel, authStatusView } from '@/lib/enums'
+import { ACCOUNT_TYPE_MINI, ACCOUNT_TYPE_MP, accountTypeLabel, authStatusView } from '@/lib/enums'
 import { useAuthorizer, usePlatformTenant } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
@@ -101,9 +101,10 @@ function AccountLayout({ appid }: { appid: string }) {
         <TabLink to="." end>
           概览
         </TabLink>
+        {(data.account_type === ACCOUNT_TYPE_MP || data.account_type === ACCOUNT_TYPE_MINI) &&
+          <TabLink to="basic-info">基本信息</TabLink>}
         {data.account_type === ACCOUNT_TYPE_MINI ? (
           <>
-            <TabLink to="basic-info">基本信息</TabLink>
             <TabLink to="filing">认证与备案</TabLink>
             <TabLink to="versions">版本与发布</TabLink>
             <TabLink to="audits">审核记录</TabLink>

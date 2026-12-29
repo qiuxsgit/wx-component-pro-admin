@@ -138,7 +138,7 @@ export const qk = {
   mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
   businessDomains: (appid: string) => ['authorizers', appid, 'business-domains'] as const,
   mpDomains: (appid: string) => ['authorizers', appid, 'mp-domains'] as const,
-  mpProfile: (appid: string) => ['authorizers', appid, 'basic-info'] as const,
+  mpProfile: (appid: string, official: boolean) => ['authorizers', appid, official ? 'oa-basic-info' : 'basic-info'] as const,
   mpSearch: (appid: string) => ['authorizers', appid, 'basic-info-search'] as const,
   mpPrivacy: (appid: string, version: PrivacyVersion) => ['authorizers', appid, 'mp-privacy', version] as const,
   tokenAudit: (f: TokenAuditFilter) => ['platform', 'token-audit', f] as const,
@@ -1350,18 +1350,23 @@ export function useReconcileAICredits(id: string) {
   })
 }
 
-function profilePath(appid: string) {
-  return `/authorizers/${encodeURIComponent(appid)}/basic-info`
+function profilePath(appid: string, official = false) {
+  return `/authorizers/${encodeURIComponent(appid)}${official ? '/oa' : ''}/basic-info`
 }
 
-export function useMPProfile(appid: string) {
+export function useMPProfile(appid: string, official: boolean, tid: string) {
   const qc = useQueryClient()
   return useQuery({
-    queryKey: qk.mpProfile(appid),
+    queryKey: qk.mpProfile(appid, official),
     queryFn: async () => {
-      const data = await apiGet<MPProfile>(profilePath(appid))
-      qc.setQueryData<AuthorizerDetail>(qk.authorizer(appid), account => account && ({
-        ...account, nick_name: data.nickname, head_img: data.head_image_info?.head_image_url ?? account.head_img,
+      const data = await apiGet<MPProfile>(profilePath(appid, official))
+      const identity = {
+        ...(data.nickname && { nick_name: data.nickname }),
+        ...(data.head_image_info?.head_image_url && { head_img: data.head_image_info.head_image_url }),
+      }
+      qc.setQueryData<AuthorizerDetail>(qk.authorizer(appid), account => account && ({ ...account, ...identity }))
+      qc.setQueryData<PlatformTenantDetail>(qk.platformTenant(tid), tenant => tenant && ({
+        ...tenant, authorizers: tenant.authorizers.map(row => row.appid === appid ? { ...row, ...identity } : row),
       }))
       return data
     },
@@ -1369,8 +1374,9 @@ export function useMPProfile(appid: string) {
   })
 }
 
-export function useMPSearch(appid: string) {
+export function useMPSearch(appid: string, enabled: boolean) {
   return useQuery({
+    enabled,
     queryKey: qk.mpSearch(appid),
     queryFn: () => apiGet<{ searchable: boolean }>(profilePath(appid) + '/search'),
   })
@@ -1391,11 +1397,11 @@ export function useMPCheckName(appid: string) {
   })
 }
 
-export function useMPSaveProfile(appid: string) {
+export function useMPSaveProfile(appid: string, official: boolean) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: { signature: string } | { avatar: HTMLCanvasElement } | { name: FormData }) => {
-      const path = profilePath(appid)
+      const path = profilePath(appid, official)
       if ('signature' in input) return apiPost<null>(path + '/signature', input)
       if ('name' in input) return apiPost<{ pending: boolean; wording?: string }>(path + '/name', input.name)
       const blob = await new Promise<Blob | null>(resolve => input.avatar.toBlob(resolve, 'image/png'))
@@ -1404,7 +1410,7 @@ export function useMPSaveProfile(appid: string) {
       form.append('file', blob, 'avatar.png')
       return apiPost<null>(path + '/avatar', form)
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.mpProfile(appid) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.mpProfile(appid, official) }),
   })
 }
 

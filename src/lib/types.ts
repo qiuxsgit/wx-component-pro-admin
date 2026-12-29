@@ -1036,7 +1036,7 @@ export interface MPProfile {
   nickname_info?: MPQuota
   signature_info?: MPQuota & { signature: string }
   head_image_info?: MPQuota & { head_image_url: string }
-  can_check_name: boolean
+  can_check_name?: boolean
   audit?: { nickname: string; audit_stat: 1 | 2 | 3; fail_reason?: string }
   audit_error?: string
 }

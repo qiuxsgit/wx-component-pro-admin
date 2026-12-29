@@ -13,8 +13,8 @@ import type { MPProfile } from '@/lib/types'
 import { AvatarCrop } from './AvatarCrop'
 import { CertificateUpload } from './CertificateUpload'
 
-export function ProfileEditDialog({ field, data, appid, onClose }: {
-  field: '名称' | '头像' | '简介'; data: MPProfile; appid: string; onClose: (message: string) => void
+export function ProfileEditDialog({ field, data, appid, official, onClose }: {
+  field: '名称' | '头像' | '简介'; data: MPProfile; appid: string; official: boolean; onClose: (message: string) => void
 }) {
   const original = data.signature_info?.signature ?? ''
   const [text, setText] = useState(field === '简介' ? original : '')
@@ -24,7 +24,7 @@ export function ProfileEditDialog({ field, data, appid, onClose }: {
   const [extra, setExtra] = useState<File[]>([])
   const [confirm, setConfirm] = useState(false)
   const check = useMPCheckName(appid)
-  const save = useMPSaveProfile(appid)
+  const save = useMPSaveProfile(appid, official)
   const value = text.trim()
   const personal = data.principal_type === 0
   const proof = personal ? '身份证照片' : '营业执照'
@@ -65,7 +65,7 @@ export function ProfileEditDialog({ field, data, appid, onClose }: {
       <DialogBody>
         <fieldset disabled={busy} className="space-y-3 text-[13px]">
           {field === '简介' && <>
-            <textarea aria-label="小程序简介" rows={5} value={text} onChange={event => setText(event.target.value)}
+            <textarea aria-label={official ? '公众号简介' : '小程序简介'} rows={5} value={text} onChange={event => setText(event.target.value)}
               className="w-full resize-y rounded-md border border-border-strong bg-bg p-3" />
             <p className="text-muted">4–120 个字符，至少包含 4 个汉字。当前 {[...value].length} 个字符。</p>
           </>}

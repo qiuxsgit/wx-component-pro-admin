@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { AccountProfilePage } from './AccountProfilePage'
@@ -12,31 +12,29 @@ const info = {
   nickname_info: { modify_quota: 3 }, wx_verify_info: { annual_review: false },
 }
 
-function renderPage(profile: unknown = info, search: unknown = { searchable: true }, post: unknown = null) {
+function renderPage(profile: unknown = info, search: unknown = { searchable: true }, post: unknown = null, type = 2) {
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL() { return 'blob:mock' }
     static revokeObjectURL() {}
   })
   const writes: unknown[] = []
+  const paths: string[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    const path = url.replace('/api/admin/v1/authorizers/wx123', '')
-    const response = init.method === 'POST' ? post : !path ? { auth_status: 1, nick_name: '测试应用' }
+    const path = url.replace(/.*authorizers\/wx\d+/, '')
+    paths.push(path)
+    const response = init.method === 'POST' ? post : !path ? { auth_status: 1, account_type: type, nick_name: '测试应用', alias: 'shop', user_name: 'gh_shop', verify_type: 0 }
       : path === '/basic-info/search' ? search : profile
     const data = typeof response === 'function' ? response() : response
     if (init.method === 'POST') writes.push([path, init.body instanceof FormData ? init.body : JSON.parse(String(init.body))])
     return Response.json(typeof data === 'string' ? { code: 400, message: data } : { code: 200, data })
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}>
-    <MemoryRouter initialEntries={['/wx123/basic-info']}>
-      <Routes>
-        <Route path="/:appid" element={<Outlet context={2} />}>
-          <Route path="basic-info" element={<AccountProfilePage />} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
-  </QueryClientProvider>)
-  return { writes, user: userEvent.setup() }
+  const router = createMemoryRouter([{
+    path: '/:appid', element: <Outlet context={type} />,
+    children: [{ path: 'basic-info', element: <AccountProfilePage /> }],
+  }], { initialEntries: ['/wx123/basic-info'] })
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+  return { router, paths, writes, user: userEvent.setup() }
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -124,8 +122,8 @@ it('微信审核中禁止重复申请，已耗尽额度不能再改头像', asyn
   expect(screen.getByText('修改头像')).toBeDisabled()
 })
 
-it('头像只在确认后提交本地裁剪的正方形 PNG', async () => {
-  const { user, writes } = renderPage()
+it.each([1, 2])('账号类型 %s 的头像只在确认后提交本地裁剪的正方形 PNG', async type => {
+  const { user, writes } = renderPage(info, undefined, null, type)
   const drawImage = vi.fn()
   vi.stubGlobal('Image', class {
     naturalWidth = 1000
@@ -142,7 +140,7 @@ it('头像只在确认后提交本地裁剪的正方形 PNG', async () => {
   await user.click(screen.getByText('保存头像'))
   expect(await screen.findByText('头像已提交。')).toBeVisible()
   const [path, form] = writes[0] as [string, FormData]
-  expect(path).toBe('/basic-info/avatar')
+  expect(path).toBe(type === 1 ? '/oa/basic-info/avatar' : '/basic-info/avatar')
   expect((form.get('file') as File).name).toBe('avatar.png')
 })
 
@@ -186,4 +184,39 @@ it('未知主体类型不会被当成企业收集证明', async () => {
   renderPage({ ...info, principal_type: 9 })
   expect(await screen.findByText('修改名称')).toBeDisabled()
   expect(screen.getByText(/主体类型，暂时无法/)).toBeVisible()
+})
+
+it('公众号仅查询账号资料，显示微信号和认证，名称只读，切号关闭弹窗', async () => {
+  const { router, paths, user, writes } = renderPage({ ...info, signature_info: { signature: '简介内容' },
+    head_image_info: { head_image_url: 'avatar.jpg', modify_quota: 1, modify_used_count: 1 },
+  }, undefined, null, 1)
+  expect(await screen.findByText('gh_shop')).toBeVisible()
+  expect(screen.getByText('shop')).toBeVisible()
+  expect(screen.getByText('微信认证')).toBeVisible()
+  expect(screen.getByText('修改头像')).toBeDisabled()
+  expect(screen.queryByText(/本月剩余|修改名称|微信搜索|权限集 31/)).toBeNull()
+  expect(paths.filter(Boolean)).toEqual(['/oa/basic-info'])
+  await user.click(screen.getByText('修改简介'))
+  expect(screen.getByText('保存简介')).toBeDisabled()
+  await user.click(screen.getByText('取消'))
+  await user.click(screen.getByText('修改简介'))
+  await act(() => router.navigate('/wx456/basic-info'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(writes).toEqual([])
+})
+
+it('公众号简介提交后回读失败只重试读取，原有简介不会冒充已生效', async () => {
+  const reads = vi.fn().mockReturnValueOnce(info).mockReturnValueOnce('读取失败')
+    .mockReturnValue({ ...info, signature_info: { signature: '已生效简介' } })
+  const { user, writes } = renderPage(reads, undefined, null, 1)
+  await user.click(await screen.findByText('修改简介'))
+  await user.clear(screen.getByRole('textbox'))
+  await user.type(screen.getByRole('textbox'), ' 已生效简介 ')
+  await user.click(screen.getByText('保存简介'))
+  expect(await screen.findByText('读取失败')).toBeVisible()
+  expect(screen.getByText(/简介已提交.*刷新/)).toBeVisible()
+  expect(screen.queryByText('原始简介')).toBeNull()
+  await user.click(screen.getByText('重试'))
+  expect(await screen.findByText('已生效简介')).toBeVisible()
+  expect(writes).toEqual([['/oa/basic-info/signature', { signature: '已生效简介' }]])
 })
