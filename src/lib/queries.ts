@@ -45,6 +45,7 @@ import type {
   CustomerPage,
   DashboardData,
   DashboardDays,
+  BusinessDomains,
   DomainSettings,
   Domains,
   EndpointSaveResult,
@@ -135,6 +136,7 @@ export const qk = {
   mpVersionLists: (appid: string) => ['authorizers', appid, 'mp-versions'] as const,
   mpQRCode: (appid: string) => ['authorizers', appid, 'mp-qrcode'] as const,
   mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
+  businessDomains: (appid: string) => ['authorizers', appid, 'business-domains'] as const,
   mpDomains: (appid: string) => ['authorizers', appid, 'mp-domains'] as const,
   mpProfile: (appid: string) => ['authorizers', appid, 'basic-info'] as const,
   mpSearch: (appid: string) => ['authorizers', appid, 'basic-info-search'] as const,
@@ -820,6 +822,23 @@ export function useMPSync(appid: string) {
   return useMutation({
     mutationFn: () => apiPost<MPSyncResult>(`/authorizers/${encodeURIComponent(appid)}/sync`),
     onSettled: () => invalidateMP(qc, appid),
+  })
+}
+
+export function useBusinessDomains(appid: string) {
+  return useQuery({
+    queryKey: qk.businessDomains(appid),
+    queryFn: () => apiGet<BusinessDomains>(`/authorizers/${encodeURIComponent(appid)}/business-domain`),
+    enabled: appid !== '',
+  })
+}
+
+export function useChangeBusinessDomains(appid: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { action: 'add' | 'delete'; domains: string[] }) =>
+      apiPost<null>(`/authorizers/${encodeURIComponent(appid)}/business-domain`, body),
+    onSettled: () => client.invalidateQueries({ queryKey: qk.businessDomains(appid) }),
   })
 }
 

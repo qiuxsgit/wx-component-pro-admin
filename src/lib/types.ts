@@ -425,6 +425,11 @@ export interface MPSyncResult {
   history_versions: HistoryVersion[]
 }
 
+export interface BusinessDomains {
+  configured: string[] | null
+  effective: string[] | null
+}
+
 export interface Domains {
   requestdomain: string[]
   wsrequestdomain: string[]

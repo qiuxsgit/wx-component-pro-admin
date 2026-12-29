@@ -14,8 +14,10 @@ import {
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useMPDomains, useMPSetDomains } from '@/lib/queries'
+import { useAuthorizer, useMPDomains, useMPSetDomains } from '@/lib/queries'
 import type { Domains } from '@/lib/types'
+
+import { DomainPicker } from './DomainPicker'
 
 const fields = [
   { key: 'requestdomain', label: '请求域名', api: 'wx.request', scheme: 'https' },
@@ -39,6 +41,8 @@ function validDomain(value: string, scheme: DomainField['scheme']) {
 function DomainDialog({
   appid, configured, onSaved,
 }: { appid: string; configured: Domains; onSaved: () => void }) {
+  const account = useAuthorizer(appid)
+  const [registered, setRegistered] = useState(false)
   const save = useMPSetDomains(appid)
   const [draft, setDraft] = useState(() =>
     Object.fromEntries(fields.map(({ key }) => [key, configured[key].join('\n')])) as Record<keyof Domains, string>,
@@ -68,14 +72,19 @@ function DomainDialog({
     <DialogContent className="w-[min(680px,calc(100vw-2rem))]" closeDisabled={save.isPending}>
       <DialogHeader>
         <DialogTitle>编辑服务器域名</DialogTitle>
-        <DialogDescription>已填入微信保存的配置。每行一个域名，可直接增删。</DialogDescription>
+        <DialogDescription>{account.data?.nick_name} · <Mono>{appid}</Mono> · 已填入微信保存的配置。每行一个域名，可直接增删。</DialogDescription>
       </DialogHeader>
       <DialogBody>
         <form id="domain-edit-form" onSubmit={submit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {entries.map(({ key, label, api, scheme, invalid }) => (
+          <div className="grid grid-cols-2 gap-4">
+            {entries.map(({ key, label, api, scheme, values, invalid }) => (
               <div key={key} className="space-y-1.5">
-                <Label htmlFor={key}>{label} <Mono className="text-muted">{api}</Mono></Label>
+                <div className="flex items-center justify-between gap-1">
+                  <Label htmlFor={key}>{label} <Mono className="text-xs text-muted">{api}</Mono></Label>
+                  <DomainPicker kind="server" label={label} scheme={scheme} values={values} configured={configured[key]} disabled={save.isPending}
+                    onRegistered={() => setRegistered(true)}
+                    onAdd={added => setDraft({ ...draft, [key]: [...values, ...added].join('\n') })} />
+                </div>
                 <textarea
                   id={key}
                   rows={3}
@@ -92,6 +101,7 @@ function DomainDialog({
               </div>
             ))}
           </div>
+          {registered && <Alert tone="ok">已登记到服务商，尚未保存到小程序。取消编辑不会撤销登记。</Alert>}
           <div aria-live="polite" className="space-y-1 rounded-md border border-border bg-raised p-3 text-[13px]">
             <h3 className="font-medium">本次变更</h3>
             {changed ? (
@@ -103,13 +113,13 @@ function DomainDialog({
               </ul>
             ) : <p className="text-muted">暂无变更</p>}
           </div>
-          {save.isError && <ErrorBanner title="保存域名失败" error={save.error} />}
+          {save.isError && <ErrorBanner title="保存域名失败，请检查小程序授权" error={save.error} />}
         </form>
       </DialogBody>
       <DialogFooter>
         <DialogClose asChild><Button variant="outline" disabled={save.isPending}>取消</Button></DialogClose>
         <Button type="submit" form="domain-edit-form" disabled={!changed || invalid || save.isPending}>
-          {save.isPending ? '保存中…' : '保存到微信'}
+          {save.isPending ? '保存中…' : '保存到此小程序'}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -149,18 +159,19 @@ export function DomainEditor({ appid }: { appid: string }) {
         <CardHeader className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <CardTitle>服务器域名</CardTitle>
-            <CardDescription>在微信开放平台登记域名后，可为此小程序配置。</CardDescription>
+            <CardDescription>可从服务商选择已登记的域名，也可在编辑时登记新域名。</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>刷新微信状态</Button>
-            <DialogTrigger asChild><Button disabled={!configured}>编辑域名</Button></DialogTrigger>
+            <DialogTrigger asChild><Button disabled={!query.isSuccess || query.isFetching || !configured}>编辑域名</Button></DialogTrigger>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {query.isError && <ErrorBanner title="域名配置加载失败" error={query.error} onRetry={() => void query.refetch()} />}
+          {query.isError && <ErrorBanner title="域名配置加载失败，请检查小程序授权" error={query.error} onRetry={() => void query.refetch()} />}
           {query.isPending && <Skeleton className="h-48 w-full" />}
-          {saved && <Alert tone="ok" role="status">域名配置已保存到微信。</Alert>}
+          {saved && <Alert tone="ok" role="status">微信已接受服务器域名配置，请核对生效列表。</Alert>}
           {domains && <>
+            {!configured && <Alert tone="warn">微信未返回服务器域名配置，请刷新核对。</Alert>}
             {!effective ? <Alert tone="idle">微信暂未返回生效域名。可刷新状态重试。</Alert>
               : pending ? <Alert tone="warn">部分已保存的域名尚未出现在生效列表中。发布新版后可刷新复核。
                 <Link className="ml-2 text-accent underline-offset-4 hover:underline" to={{ pathname: '../versions', search }}>查看版本与发布</Link>
@@ -169,12 +180,14 @@ export function DomainEditor({ appid }: { appid: string }) {
                   : configured && <Alert tone="ok">微信已保存的配置与生效域名一致。</Alert>}
             <Table>
               <TableHeader><TableRow>
+                <TableHead className="w-14">序号</TableHead>
                 <TableHead className="w-1/5">域名类型</TableHead>
                 <TableHead className="w-2/5">微信已保存</TableHead>
                 <TableHead>微信生效域名</TableHead>
               </TableRow></TableHeader>
-              <TableBody>{fields.map(({ key, label }) => (
+              <TableBody>{fields.map(({ key, label }, index) => (
                 <TableRow key={key}>
+                  <TableCell className="align-top text-muted">{index + 1}</TableCell>
                   <TableCell className="align-top">{label}</TableCell>
                   <TableCell className="align-top whitespace-normal">{configured
                     ? <DomainValues values={configured[key]} compare={effective?.[key]} differenceLabel="仅已保存" warn />
