@@ -20,6 +20,7 @@ import { settingLimit, systemSettingSchema } from './settingsSchema'
 
 
 const settingDetails: Record<string, { label: string; help: string } | undefined> = {
+  show_agency_ads: { label: '代运营收益入口', help: '控制所有工作空间「数据分析」中的代运营收益页签。仅影响入口显示，自营广告和成员权限保持不变。' },
   mp_filing_phone: { label: '服务商联系电话', help: '用于小程序认证、年审和二合一申请。留空将暂停相关提交。' },
   tenant_quota_default: { label: '默认租户额度', help: '填写 0 至 1000 的整数。0 表示使用默认额度的账号不能自助建租户。' },
   sms_daily_limit: { label: '短信验证码日上限', help: '填写 0 至 1000000 的整数。0 表示暂停发送验证码短信。' },
@@ -85,7 +86,11 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
       <DialogBody className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="system-setting-value">配置值</Label>
-          <Input
+          {item.key === 'show_agency_ads' ? <div role="radiogroup" aria-label="配置值" className="flex gap-5 py-2">
+            {['隐藏', '显示'].map((text, index) => <label key={text} className="flex items-center gap-2 text-sm">
+              <input type="radio" {...register('value')} value={String(index)} disabled={save.isPending} />{text}
+            </label>)}
+          </div> : <Input
             id="system-setting-value"
             type={item.secret ? 'password' : limit !== undefined ? 'number' : item.key.endsWith('_url') || item.key.endsWith('_origin') ? 'url' : 'text'}
             min={limit !== undefined ? 0 : undefined}
@@ -96,7 +101,7 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
             aria-invalid={Boolean(errors.value)}
             aria-describedby={help ? 'system-setting-help' : undefined}
             {...register('value')}
-          />
+          />}
           {help ? <p id="system-setting-help" className="text-xs text-muted">{help}</p> : null}
           <FieldError message={errors.value?.message} />
           {item.key === 'wechat_callback_origin' && <WeChatCallbackURLs origin={currentValue} />}
@@ -124,6 +129,7 @@ function SettingForm({ item, help, onSaved }: { item: SystemSetting; help?: stri
 }
 
 function SettingValue({ item }: { item: SystemSetting }) {
+  if (item.key === 'show_agency_ads') return <span>{item.value === '1' ? '显示' : '隐藏'}</span>
   if (item.secret) return <span className="text-[13px] text-muted">{item.configured ? '已配置' : '未配置'}</span>
   if (!item.value) {
     return <span className="text-[13px] text-muted">{item.key === 'platform_name' ? '使用默认名称' : '未配置'}</span>

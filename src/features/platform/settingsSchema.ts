@@ -38,7 +38,9 @@ export function systemSettingSchema(key: string) {
   if (key === 'wechat_callback_origin') return z.object({ value: wechatCallbackOriginSchema, remark })
   const limit = settingLimit(key)
   let value = z.string().trim()
-  if (limit !== undefined) {
+  if (key === 'show_agency_ads') {
+    value = value.refine(input => input === '0' || input === '1', '请选择显示或隐藏')
+  } else if (limit !== undefined) {
     value = value.refine(
       (input) => /^\d+$/.test(input) && Number(input) <= limit,
       `请填写 0 至 ${limit} 的整数`,

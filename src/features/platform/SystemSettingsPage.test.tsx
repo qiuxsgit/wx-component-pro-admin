@@ -9,6 +9,30 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('代运营收益入口默认隐藏，允许单独开启', async () => {
+  const user = userEvent.setup()
+  let setting = { key: 'show_agency_ads', value: '0', remark: '', secret: false, configured: true }
+  vi.stubGlobal('fetch',vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input)
+    if (path.endsWith('/platform/system-settings/show_agency_ads')) {
+      setting = { ...setting, ...JSON.parse(String(init?.body)) }
+      return Response.json({code:200,data:setting})
+    }
+    const data = path.endsWith('/setup/status') ? {initialized:true}
+      : path.endsWith('/auth/me') ? { username: 'ops', role: 'admin' }
+      : path.endsWith('/platform/system-settings') ? {items:[setting]} : {items:[]}
+    return Response.json({code:200,data})
+  }))
+  window.history.pushState({}, '', '/platform/settings')
+  render(<Providers><AppRoutes /></Providers>)
+  await user.click(await screen.findByRole('button',{name:'编辑代运营收益入口'}))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.click(dialog.getByRole('radio',{name:'显示'}))
+  await user.click(dialog.getByRole('button',{name:'保存'}))
+  expect(await screen.findByText('已保存代运营收益入口')).toBeInTheDocument()
+  expect(setting.value).toBe('1')
+})
+
 it('编辑单项配置时保留失败输入，能以 0 和空备注保存', async () => {
   const user = userEvent.setup()
   const initial = { key: 'tenant_quota_default', value: '1', remark: '原备注', secret: false, configured: true }
