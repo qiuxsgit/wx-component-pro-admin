@@ -55,11 +55,9 @@ export function readList<K extends keyof NotificationLists>(path: K, data: unkno
 
 // 只有可识别的明确拒绝才允许修改后再次提交。
 export function rejected(error: unknown) {
-  return (
-    error instanceof ApiError &&
-    [400, 401, 403, 404, 409, 429].includes(error.code) &&
-    error.subCode !== 50203
-  )
+  if (!(error instanceof ApiError) || error.subCode === 50203) return false
+  if (error.code === 502) return error.subCode === 50200
+  return [400, 401, 403, 404, 409, 429].includes(error.code)
 }
 
 export function templateFields(content: string) {

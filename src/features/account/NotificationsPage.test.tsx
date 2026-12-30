@@ -172,6 +172,8 @@ it.each([
   () => Response.json({ code: 200, data: { accepted: true } }, { status: 408 }),
   () => ok({ accepted: 1 }),
   () => Response.json({ code: 502, subCode: 50203 }),
+  () => Response.json({ code: 502 }),
+  () => Response.json({ code: 502, subCode: 50200 }, { status: 502 }),
   () => {
     throw new TypeError('offline')
   },
@@ -334,4 +336,16 @@ it('无法解析列表时允许重新读取', async () => {
   )
   await user.click(await button('重试'))
   expect(await button('测试发送')).toBeInTheDocument()
+})
+it('HTTP 200 信封 50200 显示明确失败原因并保留输入', async () => {
+  const message = '无法获取订阅消息服务，请稍后再试'
+  const { post, user } = setup(mp, {}, () => Response.json({ code: 502, subCode: 50200, message }))
+  await fill(user)
+  await user.click(await button('预览确认'))
+  await user.click(await button('确认发送'))
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  expect(screen.getByLabelText('OpenID')).toHaveValue('openid_old')
+  expect(screen.getByLabelText(/thing1/)).toHaveValue('确认')
+  expect(await button('预览确认')).toBeEnabled()
+  expect(post).toHaveBeenCalledTimes(1)
 })
