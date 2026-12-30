@@ -161,7 +161,16 @@ function Templates({ scope, name }: { scope: NotificationScope; name: string }) 
       </p>
       <ReadState query={query} />
       {query.isSuccess &&
-        (!rows?.length ? (
+        (library && current && start > 0 && !rows?.length ? (
+          <EmptyState
+            title="本页暂无公共模板"
+            action={
+              <Button size="sm" variant="outline" onClick={() => setStart(0)}>
+                返回首页
+              </Button>
+            }
+          />
+        ) : !rows?.length ? (
           <EmptyState
             title={library ? (!current ? '暂无订阅类目' : '此类目暂无公共模板') : '暂无已选模板'}
           />

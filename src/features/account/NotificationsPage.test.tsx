@@ -63,6 +63,7 @@ function setup(
     requests.push(pathname + search)
     if (init.method === 'POST') return post(JSON.parse(String(init.body)), init.redirect)
     if (pathname.endsWith('/categories')) return list({ id: 1, name: '生活' }, { id: 2, name: '教育' })
+    if (pathname.endsWith('/public-templates') && search.includes('category_id=2&start=20')) return list()
     if (pathname.endsWith('/public-templates'))
       return ok({ items: [{ title: '公共提醒', tid: '998', category_id: 1, type: 2 }], total: 21 })
     if (pathname.endsWith('/keywords'))
@@ -216,6 +217,15 @@ it('删除拒绝保留弹窗，Esc 恢复焦点', async () => {
   expect(await dialog().findByText(/微信拒绝/)).toBeInTheDocument()
   await user.keyboard('{Escape}')
   expect(trigger).toHaveFocus()
+})
+it('公共库后续页为空时可返回首页', async () => {
+  const { user } = setup()
+  await user.click(await button('公共模板库'))
+  await user.selectOptions(await screen.findByLabelText('服务类目'), '教育')
+  await user.click(await button('下一页'))
+  await screen.findByText('本页暂无公共模板')
+  await user.click(await button('返回首页'))
+  expect(await screen.findByText('公共提醒')).toBeInTheDocument()
 })
 it('公共库分页与排序，回读失败不重复添加', async () => {
   const { user, post, requests } = setup(
