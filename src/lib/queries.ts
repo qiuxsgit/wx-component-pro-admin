@@ -1,8 +1,10 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, errorMessage, toQuery, uploadFile } from './api'
+import { notificationPath, readList, type NotificationScope } from './notifications'
 import type { CombinedData, Dictionaries, Draft, Material, Overview, Progress, Refs } from './mpFiling'
 import type {
+  NotificationLists,
   AIAgent,
   AIAgentInput,
   AIAgentList,
@@ -101,6 +103,8 @@ import type {
  * invalidate 的 key 与 useQuery 的 key 差一个字符、界面死活不刷新的问题。
  */
 export const qk = {
+  notifications: ({ tid, appid, kind }: NotificationScope, path: string, filters: object = {}) =>
+    ['notifications', tid, appid, kind, path, filters] as const,
   componentDomains: (kind: DomainKind) => ['platform', 'domains', kind] as const,
   filing: (tid: string, appid: string) => ['filing', tid, appid] as const,
   materials: (tid: string) => ['filing-materials', tid] as const,
@@ -1644,4 +1648,42 @@ export function usePublishComponentDomains() {
 
 export function getDomainConfirmFile() {
   return apiGet<{ file_name: string; file_content: string }>('/platform/domains/business/confirm-file')
+}
+
+export function useNotificationList<K extends keyof NotificationLists>(
+  scope: NotificationScope, path: K,
+  filters: Record<string, string | number | undefined> = {}, enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.notifications(scope, path, filters),
+    queryFn: async ({ signal }) => readList(path, await apiGet(notificationPath(scope, path, filters), { signal })),
+    enabled,
+    retry: false,
+    gcTime: 0,
+  })
+}
+
+export function useNotificationWrite(scope: NotificationScope, path: 'templates' | 'templates/delete' | 'test-send') {
+  const client = useQueryClient()
+  return useMutation({
+    retry: false,
+    gcTime: 0,
+    networkMode: 'always',
+    mutationFn: async (body: object) => {
+      const result = await apiPost<{ template_id?: string; accepted?: boolean; msgid?: string } | null>(
+        notificationPath(scope, path), body, { redirect: 'error', signal: AbortSignal.timeout(30000) },
+      )
+      if (path === 'templates' && typeof result?.template_id === 'string' && result.template_id.trim()) {
+        return result.template_id
+      }
+      if (path === 'test-send' && result?.accepted === true &&
+          (result.msgid === undefined || typeof result.msgid === 'string')) return result.msgid
+      if (path === 'templates/delete' && (scope.kind === 'mp_subscribe' ? result === null :
+          result && typeof result === 'object' && !Array.isArray(result) && !Object.keys(result).length)) return
+      throw new Error('结果未知')
+    },
+    onSettled: () => {
+      if (path !== 'test-send') void client.invalidateQueries({ queryKey: qk.notifications(scope, 'templates') })
+    },
+  })
 }

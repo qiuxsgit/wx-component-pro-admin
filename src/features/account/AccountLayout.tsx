@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ApiError } from '@/lib/api'
 import { ACCOUNT_TYPE_MINI, ACCOUNT_TYPE_MP, accountTypeLabel, authStatusView } from '@/lib/enums'
+import { NotificationAccount, isServiceAccount } from '@/lib/notifications'
 import { useAuthorizer, usePlatformTenant } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
@@ -103,12 +104,19 @@ function AccountLayout({ appid }: { appid: string }) {
         </TabLink>
         {(data.account_type === ACCOUNT_TYPE_MP || data.account_type === ACCOUNT_TYPE_MINI) &&
           <TabLink to="basic-info">基本信息</TabLink>}
+        {isServiceAccount(data) && (
+          <>
+            <TabLink to="subscription-notices">订阅通知</TabLink>
+            <TabLink to="template-messages">模板消息</TabLink>
+          </>
+        )}
         {data.account_type === ACCOUNT_TYPE_MINI ? (
           <>
             <TabLink to="filing">认证与备案</TabLink>
             <TabLink to="versions">版本与发布</TabLink>
             <TabLink to="audits">审核记录</TabLink>
             <TabLink to="categories">服务类目</TabLink>
+            <TabLink to="subscribe-messages">订阅消息</TabLink>
             <TabLink to="domain">域名</TabLink>
             <TabLink to="privacy">隐私</TabLink>
           </>
@@ -120,7 +128,9 @@ function AccountLayout({ appid }: { appid: string }) {
         <TabLink to="dispatch">事件下推</TabLink>
       </nav>
 
-      <Outlet context={data.account_type} />
+      <NotificationAccount value={data}>
+        <Outlet context={data.account_type} />
+      </NotificationAccount>
     </div>
   )
 }

@@ -68,6 +68,8 @@ export interface RequestOptions {
    * 又 401 → 又跳"的自循环。
    */
   silentSession?: boolean
+  /** 禁止重定向重提写请求，HTTP 异常视为结果未知。 */
+  redirect?: 'error'
   signal?: AbortSignal
 }
 
@@ -94,6 +96,7 @@ async function rawFetch(
       headers: body === undefined || form ? undefined : { 'Content-Type': 'application/json' },
       body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: opts.signal,
+      redirect: opts.redirect,
     })
   } catch (err) {
     // 取消不是失败，原样抛出交给调用方（TanStack Query 会识别它）。
@@ -110,6 +113,7 @@ async function request<T>(
 ): Promise<T> {
   const res = await rawFetch(method, path, body, opts)
 
+  if (opts.redirect === 'error' && !res.ok) throw new ApiError(0, '请求结果无法确认')
   const text = await res.text()
   let envelope: Envelope<T>
   try {
@@ -122,6 +126,7 @@ async function request<T>(
     throw new ApiError(0, '响应信封格式不正确')
   }
 
+  if (opts.redirect === 'error' && envelope.subCode === 50203) throw new ApiError(0, '请求结果无法确认')
   if (envelope.code === 200 || envelope.code === 201) {
     return envelope.data as T
   }

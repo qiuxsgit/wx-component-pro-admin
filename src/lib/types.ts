@@ -1102,3 +1102,22 @@ export type DomainPublishResult = Record<DomainKind, {
   snapshot: ComponentDomains | null
   message: string
 }>
+
+export type NotificationKind = 'mp_subscribe' | 'oa_subscribe' | 'oa_template'
+export interface NotificationTemplate {
+  template_id: string
+  title: string
+  content: string
+  example: string
+  type?: number
+  primary_industry?: string
+  deputy_industry?: string
+  enums?: Record<string, string[] | null>
+}
+export interface NotificationLists {
+  templates: NotificationTemplate
+  categories: { id: number; name: string }
+  'public-templates': { tid: string; title: string; type: number; category_id: number }
+  keywords: { kid: number; name: string; rule: string; example: string }
+  targets: { appid: string; name: string; ownership: string }
+}
