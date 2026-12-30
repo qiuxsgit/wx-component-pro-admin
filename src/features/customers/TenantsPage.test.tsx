@@ -26,7 +26,7 @@ const detail = {
   ...tenant,
   members: [{ account_id: OWNER_ID, phone: tenant.owner_phone, role: 'owner', created_at: tenant.created_at }],
   authorizers: [],
-  role_permissions: { admin: ['mp.audit', 'access_key.manage', 'oa.profile.manage'], user: [] },
+  role_permissions: { admin: ['mp.audit', 'access_key.manage', 'oa.profile.manage', 'mp.registration.manage'], user: [] },
 }
 
 function success(data: unknown, code = 200) {
@@ -74,6 +74,8 @@ describe('租户管理', () => {
     await user.click(screen.getByRole('link', { name: '示例租户' }))
     expect(await screen.findByRole('heading', { name: '示例租户' })).toBeInTheDocument()
     expect(screen.getByText('暂无微信账号')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '注册小程序' })).toHaveAttribute('href',
+      '/customers/tenants/' + TENANT_ID + '/mini-program-registration?q=' + encodeURIComponent('示例') + '&status=1&offset=20')
 
     await user.click(screen.getByRole('tab', { name: '成员' }))
     expect(screen.getByText('所有者', { selector: 'td' })).toBeInTheDocument()
@@ -85,6 +87,7 @@ describe('租户管理', () => {
     expect(screen.getByText('管理工作空间访问密钥')).toBeInTheDocument()
     expect(screen.getByText('管理版本审核')).toBeInTheDocument()
     expect(screen.getByText('管理公众号基本信息')).toBeInTheDocument()
+    expect(screen.getByText('注册小程序', { selector: 'li' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: '返回工作空间' }))
     expect(await screen.findByRole('link', { name: '示例租户' })).toBeInTheDocument()

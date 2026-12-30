@@ -39,6 +39,7 @@ const permissionNames: Record<string, string> = {
   'member.manage': '邀请或移除普通成员、撤回邀请',
   'member.assign': '为成员分配微信账号',
   'authorizer.authorize': '添加或重新授权微信账号',
+  'mp.registration.manage': '注册小程序',
   'authorizer.unbind': '移除微信账号',
   'access_key.manage': '管理工作空间访问密钥',
   'oplog.view': '查看操作日志',
@@ -117,6 +118,11 @@ function TenantDetails({ tenant, search, materials }: { tenant: PlatformTenantDe
         description={<StatusPill tone={tenant.status === 1 ? 'ok' : 'idle'} label={tenant.status === 1 ? '正常' : '已停用'} />}
         actions={
           <>
+            {tenant.status === 1 && (
+              <Button asChild size="sm">
+                <Link to={{ pathname: base + '/mini-program-registration', search }}>注册小程序</Link>
+              </Button>
+            )}
             <DeveloperModeDialog tenant={tenant} />
             <TenantStatusDialog id={tenant.tenant_id} name={tenant.name} status={tenant.status} />
           </>

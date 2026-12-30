@@ -112,6 +112,46 @@ export interface PlatformTenantDetail extends PlatformTenantSummary {
   role_permissions: { admin: string[]; user: string[] }
 }
 
+export interface RegistrationSource {
+  appid: string
+  nick_name: string
+  service_type: number
+}
+
+export type RegistrationInput =
+  | { kind: 'enterprise'; name: string; code_type: 1 | 2 | 3; code: string; legal_persona_name: string; legal_persona_wechat: string }
+  | { kind: 'personal'; wxuser: string }
+  | { kind: 'official'; source_appid: string; return_origin: string; acknowledge_attempt_id?: string }
+
+export type RegistrationKind = RegistrationInput['kind']
+
+export interface RegistrationAttempt {
+  id: string
+  kind: RegistrationKind
+  source_appid?: string
+  source_name: string
+  actor_name: string
+  status: 'awaiting_confirmation' | 'processing' | 'succeeded' | 'partial' | 'failed' | 'expired' | 'cancelled' | 'unknown'
+  verification: 'unknown' | 'unverified' | 'verified'
+  created_at: IsoTime
+  expires_at: IsoTime
+  appid?: string
+  recovery?: 'authorize_existing' | 'contact_platform'
+  message?: string
+  request_id?: string
+  authorize_url?: string
+  can_resume?: boolean
+  events?: Array<{ created_at: IsoTime; actor_name: string; message: string }>
+}
+
+export type RegistrationStart =
+  | { attempt: RegistrationAttempt; url?: string }
+  | { conflict: { kind: 'active' | 'review_required'; attempt_id: string; own_attempt?: boolean } }
+
+export type RegistrationAction =
+  | { action: 'refresh' | 'cancel' | 'resume' }
+  | { action: 'resolve'; body: { created: boolean; appid?: string; evidence: string } }
+
 export interface PlatformSettings {
   tenant_quota_default: number
   sms_daily_limit: number

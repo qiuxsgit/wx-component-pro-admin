@@ -53,7 +53,9 @@ it('官网来源可配置多项，网页授权地址只接受单个 HTTPS 来源
   const valid = (key: string, value: string) => systemSettingSchema(key).safeParse({ value, remark: '' }).success
   expect(valid('user_auth_public_origins', 'https://www.example.com, http://localhost:8082')).toBe(true)
   expect(valid('oa_auth_origin', 'https://auth.example.com')).toBe(true)
-  for (const key of ['user_auth_public_origins', 'oa_auth_origin', 'wechat_callback_origin']) {
+  expect(valid('integration_origin', 'https://api.example.com:8443')).toBe(true)
+  expect(valid('integration_origin', 'http://localhost:8082')).toBe(false)
+  for (const key of ['user_auth_public_origins', 'oa_auth_origin', 'integration_origin', 'wechat_callback_origin']) {
     expect(valid(key, '')).toBe(true)
     for (const value of ['https://*.example.com', 'https://user@www.example.com', 'https://example.com/x', 'https://example.com:99999']) {
       expect(valid(key, value)).toBe(false)

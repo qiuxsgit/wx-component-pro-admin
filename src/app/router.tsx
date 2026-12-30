@@ -32,6 +32,8 @@ import { AppShell } from './AppShell'
 import { RequireAnonymous, RequireSession, RequireUninitialized } from './gates'
 import { SessionBridge } from './SessionBridge'
 
+const MiniProgramRegistrationPage = lazy(() => import('@/features/customers/MiniProgramRegistrationPage')
+  .then(({ MiniProgramRegistrationPage }) => ({ default: MiniProgramRegistrationPage })))
 const AccountFilingPage = lazy(() => import('@/features/account/AccountFilingPage')
   .then(({ AccountFilingPage }) => ({ default: AccountFilingPage })))
 const AICreditSettingsPage = lazy(() => import('@/features/platform/AICreditSettingsPage')
@@ -200,6 +202,7 @@ export function AppRoutes() {
           <Route path="customers/accounts" element={<CustomerAccountsPage />} />
           <Route path="customers/tenants" element={<TenantsPage />} />
           <Route path="customers/tenants/:tid" element={<TenantDetailPage />} />
+          <Route path="customers/tenants/:tid/mini-program-registration/:attemptId?" element={<MiniProgramRegistrationPage />} />
           <Route path="customers/tenants/:tid/filing-materials" element={<TenantDetailPage materials />} />
           <Route path="accounts/*" element={<Navigate to="/customers/tenants" replace />} />
           <Route path="customers/tenants/:tid/authorizers/:appid" element={<WorkspaceAccountLayout />}>

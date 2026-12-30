@@ -28,6 +28,7 @@ const settingDetails: Record<string, { label: string; help: string } | undefined
   user_auth_public_origins: { label: '官网来源', help: '填写允许查询登录状态的官网根地址，多个地址用英文逗号分隔。首项用作工作台的官网入口。留空关闭官网登录态查询。' },
   wechat_callback_origin: { label: '微信回调根地址', help: '填写接收微信推送的 HTTPS 根地址。保存后还需手动更新微信开放平台的两个接收 URL。' },
   oa_auth_origin: { label: '公众号网页授权地址', help: '填写与两个工作台不同的 HTTPS 根地址，不含 /h5/oauth/callback。留空暂停网页授权。' },
+  integration_origin: { label: '服务商接口地址', help: '填写下游服务调用的 HTTPS 根地址，不含 /api/v1/integration/。保存后会在工作台「访问密钥」和官网接口文档中公开展示。' },
   console_origin: { label: '微信工作台地址', help: '填写工作台 HTTPS 根地址，与官网设置同步。授权回跳和个人 MCP 默认使用该地址。' },
   oa_console_origin: { label: '公众号工作台地址', help: '使用与微信工作台同一主域下的另一个 HTTPS 主机，不带端口或路径。留空将停用公众号工作台入口。' },
   user_auth_redirect_hosts: { label: '授权回跳主机', help: '留空跟随微信工作台。需要单独指定时填写完整主机列表，用英文逗号分隔。首项用于扫码回调，不含协议、端口或路径。' },

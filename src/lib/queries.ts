@@ -67,6 +67,11 @@ import type {
   PlatformStatus,
   PlatformTenantDetail,
   PlatformTenantSummary,
+  RegistrationAction,
+  RegistrationAttempt,
+  RegistrationInput,
+  RegistrationSource,
+  RegistrationStart,
   MPProfile,
   PrivacyOwnerSetting,
   PrivacySetting,
@@ -125,6 +130,9 @@ export const qk = {
   aiCredits: (id: string) => ['platform', 'tenants', id, 'ai-credits'] as const,
   customerAccounts: ['customers', 'accounts'] as const,
   platformTenants: ['customers', 'tenants'] as const,
+  registrations: (tid: string) => ['registrations', tid, 'list'] as const,
+  registration: (tid: string, id: string) => ['registrations', tid, 'detail', id] as const,
+  registrationSources: (tid: string) => ['registrations', tid, 'sources'] as const,
   platformTenant: (id: string) => ['customers', 'tenant', id] as const,
   publicSite: ['platform', 'public-site'] as const,
   publicSiteBrand: ['public', 'site'] as const,
@@ -1059,6 +1067,75 @@ export function usePlatformTenant(id: string) {
     queryFn: ({ signal }) => apiGet<PlatformTenantDetail>(`/tenants/${encodeURIComponent(id)}`, { signal }),
     refetchOnMount: 'always',
     enabled: id !== '',
+  })
+}
+
+const registrationsPath = (tid: string) => '/tenants/' + encodeURIComponent(tid) + '/mini-program-registrations'
+
+export function useRegistrationSources(tid: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.registrationSources(tid),
+    queryFn: ({ signal }) => apiGet<{ items: RegistrationSource[] }>(
+      '/tenants/' + encodeURIComponent(tid) + '/mini-program-registration-sources', { signal }),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+export function useRegistrations(tid: string, filter: {
+  limit: number; offset: number; keyword: string; kind: string; status: string
+}) {
+  return useQuery({
+    queryKey: [...qk.registrations(tid), filter],
+    queryFn: ({ signal }) => apiGet<{ items: RegistrationAttempt[]; total: number }>(
+      registrationsPath(tid) + toQuery(filter), { signal }),
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+export function useStartRegistration(tid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: RegistrationInput) => apiPost<RegistrationStart>(registrationsPath(tid), body),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: qk.registrations(tid) }) },
+    gcTime: 0,
+  })
+}
+
+export function useRegistration(tid: string, id: string) {
+  return useQuery({
+    queryKey: qk.registration(tid, id),
+    enabled: !!id,
+    queryFn: ({ signal }) => apiGet<RegistrationAttempt>(registrationsPath(tid) + '/' + encodeURIComponent(id), { signal }),
+    // 只轮询本地进度，微信查询由办理人手动触发。离开详情后不保留个人核验链接。
+    refetchInterval: ({ state }) => {
+      if (state.error || state.data?.can_resume) return false
+      return state.data?.status === 'awaiting_confirmation' || state.data?.status === 'processing' ? 4000 : false
+    },
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+export function useRegistrationAction(tid: string, id: string) {
+  const qc = useQueryClient()
+  const queryKey = qk.registration(tid, id)
+  return useMutation({
+    mutationFn: (input: RegistrationAction) => apiPost<RegistrationAttempt>(
+      registrationsPath(tid) + '/' + encodeURIComponent(id) + '/' + input.action,
+      input.action === 'resolve' ? input.body : undefined),
+    onSuccess: async attempt => {
+      await qc.cancelQueries({ queryKey })
+      // 切换申请后不重新创建带核验链接的详情缓存。
+      if (qc.getQueryState(queryKey)) qc.setQueryData(queryKey, attempt)
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey })
+      void qc.invalidateQueries({ queryKey: qk.registrations(tid) })
+    },
+    gcTime: 0,
   })
 }
 
