@@ -25,6 +25,7 @@ import { ACCOUNT_TYPE_MINI } from '@/lib/enums'
 import {
   NotificationAccount,
   isServiceAccount,
+  exampleRows,
   rejected,
   templateFields,
   type NotificationScope,
@@ -32,6 +33,11 @@ import {
 import { useNotificationList, useNotificationWrite } from '@/lib/queries'
 import type { NotificationKind, NotificationTemplate, NotificationLists } from '@/lib/types'
 
+import { SubscriptionPreview } from './SubscriptionPreview'
+import './subscriptionPreview.css'
+
+const subscriptionColumns =
+  'grid grid-cols-[minmax(0,1fr)_338px] grid-rows-[minmax(0,1fr)] gap-7 h-[clamp(390px,calc(100dvh-235px),580px)] text-sm p-1 [&>*:first-child]:overflow-auto [&>*:first-child]:p-1'
 const selectStyle = 'h-9 w-full rounded-md border border-border-strong bg-bg px-3 text-sm text-fg'
 const columns = 'grid grid-cols-2 gap-6 text-sm'
 const panel = 'min-w-0 space-y-3 rounded-lg border bg-raised p-4 break-all'
@@ -41,7 +47,7 @@ const industry = (item: NotificationTemplate) =>
 
 type Modal =
   | { title: '按编号添加' }
-  | { title: '查看关键词' | '选用'; item: NotificationLists['public-templates'] }
+  | { title: '选用'; item: NotificationLists['public-templates'] }
   | { title: '详情' | '测试发送' | '删除'; item: NotificationTemplate }
 
 export function NotificationsPage({ kind }: { kind: NotificationKind }) {
@@ -171,9 +177,7 @@ function Templates({ scope, name }: { scope: NotificationScope; name: string }) 
             }
           />
         ) : !rows?.length ? (
-          <EmptyState
-            title={library ? (!current ? '暂无订阅类目' : '此类目暂无公共模板') : '暂无已选模板'}
-          />
+          <EmptyState title={library ? (!current ? '暂无订阅类目' : '此类目暂无公共模板') : '暂无已选模板'} />
         ) : (
           <div className="overflow-hidden rounded-lg border bg-surface">
             <Table className="table-fixed">
@@ -201,16 +205,13 @@ function Templates({ scope, name }: { scope: NotificationScope; name: string }) 
                         </TableCell>
                         <TableCell className="break-all">{current?.name}</TableCell>
                         <TableCell>
-                          {(['查看关键词', '选用'] as const).map((title) => (
-                            <Button
-                              key={title}
-                              variant="link"
-                              size="sm"
-                              onClick={(e) => open(e.currentTarget, { title, item })}
-                            >
-                              {title}
-                            </Button>
-                          ))}
+                          <Button
+                            variant="link"
+                            size="sm"
+                            onClick={(e) => open(e.currentTarget, { title: '选用', item })}
+                          >
+                            选用
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))
@@ -307,7 +308,13 @@ function MessageDialog({ modal, scope, name, mine, close, test, restore }: Dialo
           e.preventDefault()
           restore()
         }}
-        className={remove || write.isSuccess || unknown ? 'max-w-xl' : ''}
+        className={
+          remove || write.isSuccess || unknown
+            ? 'max-w-xl'
+            : scope.kind !== 'oa_template' && (send || modal.title === '选用')
+              ? 'max-h-[96vh] max-w-[852px]'
+              : ''
+        }
       >
         <DialogHeader>
           <DialogTitle className="break-all">
@@ -403,7 +410,7 @@ function MessageDialog({ modal, scope, name, mine, close, test, restore }: Dialo
           <Add
             scope={scope}
             write={write}
-            title={modal.title}
+            title={item?.title || modal.title}
             tid={item && 'tid' in item ? item.tid : undefined}
           />
         )}
@@ -433,7 +440,7 @@ function Actions({ write, children }: { write: Write; children: React.ReactNode 
   )
 }
 
-type Choice = { kid: number; name: string; example?: string }
+type Choice = { kid: number; name: string; example?: string; rule?: string }
 function Add({
   scope,
   write,
@@ -449,9 +456,14 @@ function Add({
   const [number, setNumber] = useState('')
   const [name, setName] = useState('')
   const [scene, setScene] = useState('')
-  const [chosen, setChosen] = useState<Choice[]>([])
+  const account = useContext(NotificationAccount)!
+  const [selection, setChosen] = useState<Choice[]>()
+  const items = keywords.data?.items ?? []
+  const chosen = !tid
+    ? selection ?? []
+    : selection?.flatMap(({ kid }) => items.find((field) => field.kid === kid) ?? []) ?? items.slice(0, 5)
+  const ordered = [...chosen, ...items.filter((field) => !chosen.some((c) => c.kid === field.kid))]
   const drag = useRef<number | null>(null)
-  const view = title === '查看关键词'
   const count = Array.from(scene.trim()).length
   const valid = tid ? chosen.length >= 2 && count >= 1 && count <= 15 : number.trim() && !name.trim()
   const duplicate = chosen.some((c) => c.name === name.trim())
@@ -466,44 +478,100 @@ function Add({
     next.splice(to, 0, ...next.splice(from, 1))
     setChosen(next)
   }
+  function grip(field: Choice, i: number) {
+    return (
+      <button
+        type="button"
+        draggable={!write.isPending}
+        aria-label={'排序 ' + field.name}
+        className={tid ? 'cursor-grab p-2' : 'flex min-w-0 flex-1 cursor-grab items-center gap-2 text-left'}
+        title="拖动排序 · Alt / Option + ↑ ↓"
+        onDragStart={() => {
+          drag.current = i
+        }}
+        onDragEnd={() => {
+          drag.current = null
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault()
+          if (drag.current !== null) move(drag.current, i)
+          drag.current = null
+        }}
+        onKeyDown={(e) => {
+          if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+            e.preventDefault()
+            move(i, i + (e.key === 'ArrowUp' ? -1 : 1))
+          }
+        }}
+      >
+        <GripVertical className="size-4 shrink-0 text-muted" />
+        {!tid && (
+          <span>
+            {i + 1}. {field.name} <span className="text-muted">{field.example}</span>
+          </span>
+        )}
+      </button>
+    )
+  }
   return (
     <>
       <DialogBody>
-        <fieldset disabled={write.isPending} className={view ? 'space-y-2 text-sm' : columns}>
-          <div className="min-w-0 space-y-3 break-all">
+        <fieldset disabled={write.isPending} className={tid ? subscriptionColumns : columns}>
+          <div className={tid ? 'flex min-w-0 flex-col gap-3 break-all' : 'min-w-0 space-y-3 break-all'}>
             {tid ? (
               <>
                 <ReadState query={keywords} />
-                {keywords.isSuccess && !keywords.data.items.length && <EmptyState title="暂无关键词" />}
-                {keywords.data?.items.map((field) => {
-                  const selected = chosen.some((c) => c.kid === field.kid)
-                  return (
-                    <label key={field.kid} className="flex gap-3 rounded-md border p-3">
-                      {!view && (
-                        <input
-                          type="checkbox"
-                          aria-label={field.name}
-                          checked={selected}
-                          disabled={!selected && chosen.length >= 5}
-                          onChange={() =>
-                            setChosen(
-                              selected ? chosen.filter((c) => c.kid !== field.kid) : [...chosen, field],
-                            )
-                          }
-                        />
-                      )}
-                      <span>
-                        {field.name} · {field.rule}
-                        <span className="block text-xs text-muted">示例 {field.example || '—'}</span>
+                {keywords.isSuccess && !items.length && <EmptyState title="暂无关键词" />}
+                {!!items.length && (
+                  <>
+                    <div className="flex justify-between font-medium">
+                      关键词
+                      <span className="text-xs font-normal text-muted">
+                        已选 {chosen.length} / 5 · 至少 2 项
                       </span>
+                    </div>
+                    <div className="min-h-24 overflow-auto border-t">
+                      {ordered.map((field, i) => {
+                        const selected = i < chosen.length
+                        return (
+                          <div
+                            key={field.kid}
+                            className="flex items-center border-b px-1 py-2.5 hover:bg-raised"
+                          >
+                            <label className="flex flex-1 items-center gap-3">
+                              <input
+                                type="checkbox"
+                                className="size-4 accent-accent"
+                                aria-label={field.name}
+                                checked={selected}
+                                disabled={!selected && chosen.length >= 5}
+                                onChange={() =>
+                                  setChosen(
+                                    selected ? chosen.filter((c) => c.kid !== field.kid) : [...chosen, field],
+                                  )
+                                }
+                              />
+                              <span>
+                                {field.name}{' '}
+                                <code className="rounded bg-raised px-1 text-xs text-muted">
+                                  {field.rule}
+                                </code>
+                                <span className="mt-1 block text-xs text-muted">
+                                  {field.example || '暂无示例'}
+                                </span>
+                              </span>
+                            </label>
+                            {selected && grip(field, i)}
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <label className="block">
+                      服务场景 <span className={count > 15 ? 'text-bad' : 'text-muted'}>{count} / 15</span>
+                      <Input aria-label="服务场景" value={scene} onChange={(e) => setScene(e.target.value)} />
                     </label>
-                  )
-                })}
-                {!view && (
-                  <label className="block">
-                    服务场景 <span className={count > 15 ? 'text-bad' : 'text-muted'}>{count} / 15</span>
-                    <Input aria-label="服务场景" value={scene} onChange={(e) => setScene(e.target.value)} />
-                  </label>
+                  </>
                 )}
               </>
             ) : (
@@ -535,41 +603,24 @@ function Add({
               </>
             )}
           </div>
-          {!view && (
+          {tid ? (
+            !!items.length && (
+              <SubscriptionPreview
+                mini={scope.kind === 'mp_subscribe'}
+                title={title}
+                sender={account.nick_name || scope.appid}
+                avatar={account.head_img}
+                action={scope.kind === 'mp_subscribe' ? '进入小程序查看' : '查看详情'}
+                rows={chosen.map((c) => ({ label: c.name, value: c.example || '' }))}
+              />
+            )
+          ) : (
             <div className={panel}>
-              <p className="font-medium">字段预览 {tid && '· 选择 2 至 5 项'}</p>
+              <p className="font-medium">字段预览</p>
               <p className="text-xs text-muted">拖拽或聚焦后按 Alt / Option + ↑ ↓ 排序</p>
               {chosen.map((field, i) => (
                 <div key={field.kid} className="flex items-center rounded-md border bg-surface p-2">
-                  <button
-                    type="button"
-                    draggable={!write.isPending}
-                    aria-label={'排序 ' + field.name}
-                    className="flex min-w-0 flex-1 cursor-grab items-center gap-2 text-left"
-                    onDragStart={() => {
-                      drag.current = i
-                    }}
-                    onDragEnd={() => {
-                      drag.current = null
-                    }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      if (drag.current !== null) move(drag.current, i)
-                      drag.current = null
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
-                        e.preventDefault()
-                        move(i, i + (e.key === 'ArrowUp' ? -1 : 1))
-                      }
-                    }}
-                  >
-                    <GripVertical className="size-4 shrink-0 text-muted" />
-                    <span>
-                      {i + 1}. {field.name} <span className="text-muted">{field.example}</span>
-                    </span>
-                  </button>
+                  {grip(field, i)}
                   <Button
                     size="icon"
                     variant="ghost"
@@ -584,22 +635,20 @@ function Add({
           )}
         </fieldset>
       </DialogBody>
-      {!view && (
-        <Actions write={write}>
-          <Button
-            disabled={write.isPending || !valid}
-            onClick={() =>
-              write.mutate(
-                tid
-                  ? { tid, kid_list: chosen.map((c) => c.kid), scene_desc: scene.trim() }
-                  : { template_id_short: number.trim(), keyword_name_list: chosen.map((c) => c.name) },
-              )
-            }
-          >
-            确认添加
-          </Button>
-        </Actions>
-      )}
+      <Actions write={write}>
+        <Button
+          disabled={write.isPending || !valid}
+          onClick={() =>
+            write.mutate(
+              tid
+                ? { tid, kid_list: chosen.map((c) => c.kid), scene_desc: scene.trim() }
+                : { template_id_short: number.trim(), keyword_name_list: chosen.map((c) => c.name) },
+            )
+          }
+        >
+          确认添加
+        </Button>
+      </Actions>
     </>
   )
 }
@@ -632,6 +681,13 @@ function Send({
     control,
     name: ['touser', 'values', 'version', 'jump', 'page', 'url', 'target'],
   })
+  const account = useContext(NotificationAccount)!
+  const traditional = scope.kind === 'oa_template'
+  const examples = exampleRows(
+    item.example || '',
+    fields.map((f) => f.label),
+  )
+  const sample = !confirm && !values.some(Boolean) && examples.some((text) => text !== '—')
   const targets = useNotificationList(scope, 'targets', {}, jump === '小程序')
   const selected = targets.isSuccess
     ? targets.data.items.find((t) => t.appid + '/' + t.ownership === target)
@@ -647,11 +703,7 @@ function Send({
   const valid =
     single &&
     values.every((v) => v.trim()) &&
-    (jump === '网页'
-      ? /^https?:\/\/[^\s/]+/i.test(url)
-      : jump === '小程序'
-        ? selected && page.trim()
-        : true)
+    (jump === '网页' ? /^https?:\/\/[^\s/]+/i.test(url) : jump === '小程序' ? selected && page.trim() : true)
   function send() {
     if (!valid || write.isPending) return
     const body = {
@@ -693,7 +745,7 @@ function Send({
               : '接收人须已主动订阅。' + (item.type === 2 ? '成功发送会消耗一次订阅机会。' : '')}
           </Alert>
         )}
-        <div className={columns}>
+        <div className={traditional ? columns : subscriptionColumns}>
           {confirm ? (
             <div className="space-y-3 break-all">
               <p>
@@ -714,6 +766,12 @@ function Send({
                 <Input autoComplete="off" aria-label="OpenID" {...register('touser')} />
               </label>
               {touser && !single && <p className="text-bad">请填写单个有效 OpenID</p>}
+              {!traditional && (
+                <div className="flex justify-between font-medium">
+                  通知内容
+                  <span className="text-xs font-normal text-muted">{sample ? '微信示例' : '实时预览'}</span>
+                </div>
+              )}
               {fields.map((field, i) => {
                 const options = item.enums?.[field.key]
                 const input = register(`values.${i}`)
@@ -728,22 +786,32 @@ function Send({
                         ))}
                       </select>
                     ) : (
-                      <Input autoComplete="off" {...input} />
+                      <Input
+                        placeholder={traditional || examples[i] === '—' ? undefined : examples[i]}
+                        autoComplete="off"
+                        {...input}
+                      />
                     )}
                   </label>
                 )
               })}
               {mp ? (
-                <label className="block">
-                  小程序版本
-                  <select className={selectStyle} {...register('version')}>
-                    {Object.entries(versions).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+                  <label className="block">
+                    页面路径
+                    <Input placeholder="可选，可带查询参数" {...register('page')} />
+                  </label>
+                  <label className="block">
+                    小程序版本
+                    <select className={selectStyle} {...register('version')}>
+                      {Object.entries(versions).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               ) : (
                 <label className="block">
                   跳转方式
@@ -793,34 +861,42 @@ function Send({
                     ))}
                 </>
               )}
-              {(mp || jump === '小程序') && (
+              {jump === '小程序' && (
                 <label className="block">
                   页面路径
-                  <Input
-                    placeholder={mp ? '可选，可带查询参数' : '请填写小程序内路径'}
-                    {...register('page')}
-                  />
+                  <Input placeholder="请填写小程序内路径" {...register('page')} />
                 </label>
               )}
             </div>
           )}
-          <div className={panel}>
-            <h3 className="font-medium">{item.title}</h3>
-            {fields.map((field, i) => (
-              <div className="flex gap-3" key={field.key}>
-                <span className="w-1/3 shrink-0 text-muted">{field.label}</span>
-                <span className="whitespace-pre-wrap">{values[i] || '—'}</span>
-              </div>
-            ))}
-            {!confirm && <p className="border-t pt-3 text-muted">{destination}</p>}
-            {!confirm && item.example && (
-              <p className="whitespace-pre-wrap border-t pt-3 text-xs text-muted">
-                示例
-                <br />
-                {item.example}
-              </p>
-            )}
-          </div>
+          {traditional ? (
+            <div className={panel}>
+              <h3 className="font-medium">{item.title}</h3>
+              {fields.map((field, i) => (
+                <div className="flex gap-3" key={field.key}>
+                  <span className="w-1/3 shrink-0 text-muted">{field.label}</span>
+                  <span className="whitespace-pre-wrap">{values[i] || '—'}</span>
+                </div>
+              ))}
+              {!confirm && <p className="border-t pt-3 text-muted">{destination}</p>}
+              {!confirm && item.example && (
+                <p className="whitespace-pre-wrap border-t pt-3 text-xs text-muted">
+                  示例
+                  <br />
+                  {item.example}
+                </p>
+              )}
+            </div>
+          ) : (
+            <SubscriptionPreview
+              mini={mp}
+              title={item.title}
+              sender={account.nick_name || scope.appid}
+              avatar={account.head_img}
+              action={mp || jump === '小程序' ? '进入小程序查看' : jump === '网页' ? '查看详情' : ''}
+              rows={fields.map((f, i) => ({ label: f.label, value: sample ? examples[i] : values[i] }))}
+            />
+          )}
         </div>
       </DialogBody>
       <Actions write={write}>

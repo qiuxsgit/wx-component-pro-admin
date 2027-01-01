@@ -96,3 +96,18 @@
   --gallery-edge: #f0daba;
   --gallery-base: #ffeed5;
 }
+
+/* 微信预览始终使用浅色，外层对话框继续跟随管理端主题。 */
+.wx-phone {
+  --wx-case: #202126;
+  --wx-rim: #7d7f85;
+  --wx-shadow: #0a142328;
+  --wx-chat: #ededed;
+  --wx-ink: #171717;
+  --wx-dark: #131313;
+  --wx-edge: #0000000d;
+  --wx-muted: #858585;
+  --wx-card: #fff;
+  --wx-line: #f2f2f2;
+  --wx-arrow: #aaa;
+}

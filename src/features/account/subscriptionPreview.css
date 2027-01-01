@@ -1,0 +1,26 @@
+.wx-phone {
+  position: relative; display: flex; flex-direction: column; width: 338px; height: 100%; min-height: 365px; max-height: 564px;
+  border: 5px solid var(--wx-case); border-radius: 34px; box-shadow: 0 0 0 1.5px var(--wx-rim), 0 5px 12px var(--wx-shadow);
+  overflow: hidden; background: var(--wx-chat); color: var(--wx-ink); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+.wx-status, .wx-navbar, .wx-action, .wx-sender { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wx-status { padding: 10px 20px 4px 24px; font: 600 13px Arial; }
+.wx-status::before { content: ""; position: absolute; top: 7px; left: 50%; transform: translateX(-50%); width: 84px; height: 21px; background: var(--wx-dark); border-radius: 20px; }
+.wx-navbar { min-height: 40px; padding: 0 14px; font-size: 16px; font-weight: 550; border-bottom: 1px solid var(--wx-edge); }
+.wx-navbar span, .wx-sender > span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wx-navbar i, .wx-action i { border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(135deg); width: 11px; height: 11px; margin-left: 4px; }
+.wx-chat { overflow: auto; flex: 1; padding: 14px 11px; scrollbar-width: thin; }
+.wx-time { text-align: center; font-size: 12px; color: var(--wx-muted); margin-bottom: 12px; }
+.wx-notice { border-radius: 6px; background: var(--wx-card); overflow-wrap: anywhere; }
+.wx-sender { padding: 11px 14px; border-bottom: 1px solid var(--wx-line); font-size: 13px; justify-content: flex-start; }
+.wx-sender b { margin-left: auto; color: var(--wx-arrow); font: bold 12px Arial; letter-spacing: 2px; }
+.wx-message { padding: 16px 15px 18px; }
+.wx-message strong { display: block; margin-bottom: 13px; font-size: 16px; font-weight: 500; }
+.wx-field { display: grid; grid-template-columns: 73px minmax(0, 1fr); gap: 5px; white-space: pre-wrap; }
+.wx-field + .wx-field { margin-top: 7px; }
+.wx-field span { color: var(--wx-muted); }
+.wx-action { border-top: 1px solid var(--wx-line); padding: 10px 15px; font-size: 13px; }
+.wx-action i { width: 9px; height: 9px; color: var(--wx-arrow); transform: rotate(-45deg); }
+.wx-phone::after { content: ""; height: 4px; width: 108px; background: var(--wx-dark); border-radius: 6px; margin: 7px auto; }
+.wx-sender img, .wx-sender i { width: 23px; height: 23px; object-fit: cover; border-radius: 50%; flex: none; }
+.wx-sender i { display: grid; place-items: center; color: var(--wx-card); background: var(--wx-muted); font-style: normal; }
