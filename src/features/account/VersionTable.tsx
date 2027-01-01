@@ -5,10 +5,11 @@ import { StatusPill } from '@/components/StatusPill'
 import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatTime } from '@/lib/format'
-import { screenshotIDs, stageView } from '@/lib/mpslots'
+import { stageView } from '@/lib/mpslots'
 import type { useMPSetAutoRelease } from '@/lib/queries'
 import type { MPVersionPage } from '@/lib/types'
 
+import { AuditScreenshots } from './AuditScreenshots'
 import { AutoRelease } from './AutoRelease'
 
 export function VersionTable({
@@ -48,7 +49,6 @@ export function VersionTable({
         <TableBody>
           {page.items.map((v, index) => {
             const stage = stageView(v, onlyAudited)
-            const shots = screenshotIDs(v.audit_screenshot)
             return (
               <TableRow key={v.id}>
                 <TableCell className="text-muted">{page.offset + index + 1}</TableCell>
@@ -75,13 +75,13 @@ export function VersionTable({
                   {v.audit_reason ? (
                     <div className="mt-0.5 text-[12px] break-words text-bad">{v.audit_reason}</div>
                   ) : null}
-                  {shots.length > 0 ? (
-                    // 截图只有 media_id，本服务没有代下载素材的能力，
-                    // 给出 id 至少能让人拿去微信后台查。
-                    <div className="mt-0.5 text-[12px] text-faint">
-                      驳回截图 media_id：<Mono>{shots.join(' ')}</Mono>
-                    </div>
-                  ) : null}
+                  <AuditScreenshots
+                    base={v.authorizer_appid}
+                    versionId={v.id}
+                    auditId={v.audit_id}
+                    count={v.audit_screenshot_count ?? 0}
+                    collapsible
+                  />
                   {v.note ? <div className="mt-0.5 text-[12px] text-faint">{v.note}</div> : null}
                 </TableCell>
               </TableRow>

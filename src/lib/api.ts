@@ -71,6 +71,7 @@ export interface RequestOptions {
   /** 禁止重定向重提写请求，HTTP 异常视为结果未知。 */
   redirect?: 'error'
   signal?: AbortSignal
+  cache?: 'no-store'
 }
 
 type FetchOptions = RequestOptions & { credentials?: RequestCredentials }
@@ -97,6 +98,7 @@ async function rawFetch(
       body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: opts.signal,
       redirect: opts.redirect,
+      cache: opts.cache,
     })
   } catch (err) {
     // 取消不是失败，原样抛出交给调用方（TanStack Query 会识别它）。
@@ -243,6 +245,17 @@ export async function apiGetImage(path: string, opts: RequestOptions = {}): Prom
     reader.onerror = () => reject(new ApiError(0, '图片读取失败'))
     reader.readAsDataURL(blob)
   })
+}
+
+/** 私有存储的签名地址不走管理端会话，也不跟随重定向。 */
+export async function downloadImage(url: string, signal: AbortSignal): Promise<Blob> {
+  const response = await rawFetch('GET', url, undefined, {
+    credentials: 'omit', redirect: 'error', cache: 'no-store', signal,
+  })
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) {
+    throw new ApiError(0, '图片下载失败')
+  }
+  return response.blob()
 }
 
 /** 把 unknown 的异常收成一句可展示的话。组件里不要各自 try/catch 再猜类型。 */

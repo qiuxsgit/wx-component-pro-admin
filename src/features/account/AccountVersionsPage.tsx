@@ -17,6 +17,7 @@ import { useMPRelease, useMPSetAutoRelease, useMPSlots, useMPSync, useMPVersions
 import type { MPVersion } from '@/lib/types'
 
 import { AuditDialog } from './AuditDialog'
+import { AuditScreenshots } from './AuditScreenshots'
 import { AutoRelease } from './AutoRelease'
 import { CommitDialog } from './CommitDialog'
 import { QRCodeCard } from './QRCodeCard'
@@ -80,6 +81,12 @@ function Slot({
                 {version.audit_reason}
               </div>
             ) : null}
+            <AuditScreenshots
+              base={version.authorizer_appid}
+              versionId={version.id}
+              auditId={version.audit_id}
+              count={version.audit_screenshot_count ?? 0}
+            />
           </div>
         ) : (
           <p className="text-[13px] text-faint">{emptyText}</p>

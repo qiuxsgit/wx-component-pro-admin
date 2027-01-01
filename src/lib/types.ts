@@ -417,6 +417,8 @@ export interface MPVersion {
   audit_reason: string
   /** 驳回截图的 media_id，微信用 | 分隔。 */
   audit_screenshot: string
+  /** 旧版接口缺少此字段时，不根据原始素材 ID 推测可见性。 */
+  audit_screenshot_count?: number
   auto_release: boolean
   auto_release_status: AutoReleaseStatus
   auto_release_error: string
@@ -426,6 +428,13 @@ export interface MPVersion {
   released_at: IsoTime | null
   created_at: IsoTime
   updated_at: IsoTime
+}
+
+export interface MPAuditScreenshot {
+  position: number
+  status: 'pending' | 'ready' | 'failed'
+  preview_url?: string
+  fetch_url?: string
 }
 
 /** 任一槽位为 null 表示该栏为空。 */

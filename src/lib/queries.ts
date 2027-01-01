@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, errorMessage, toQuery, uploadFile } from './api'
+import { ApiError, apiDelete, apiGet, apiGetImage, apiGetPublicSite, apiPatch, apiPost, apiPut, downloadImage, errorMessage, toQuery, uploadFile } from './api'
 import { notificationPath, readList, type NotificationScope } from './notifications'
 import type { CombinedData, Dictionaries, Draft, Material, Overview, Progress, Refs } from './mpFiling'
 import type {
@@ -60,6 +60,7 @@ import type {
   MCPToken,
   MCPTokenCreateInput,
   MCPTokenCreateResult,
+  MPAuditScreenshot,
   MPSlots,
   MPSyncResult,
   MPVersion,
@@ -146,6 +147,8 @@ export const qk = {
   callbackEvent: (id: string) => ['platform', 'callback-events', id] as const,
   mpSlots: (appid: string) => ['authorizers', appid, 'mp-slots'] as const,
   mpVersionLists: (appid: string) => ['authorizers', appid, 'mp-versions'] as const,
+  mpScreenshots: (appid: string, versionId: string, auditId: string) =>
+    ['authorizers', appid, 'mp-screenshots', versionId, auditId] as const,
   mpQRCode: (appid: string) => ['authorizers', appid, 'mp-qrcode'] as const,
   mpHistory: (appid: string) => ['authorizers', appid, 'mp-history'] as const,
   businessDomains: (appid: string) => ['authorizers', appid, 'business-domains'] as const,
@@ -718,8 +721,94 @@ export function useMPVersions(appid: string, onlyAudited: boolean, limit: number
           toQuery({ limit, offset }),
       ),
     enabled: appid !== '',
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, query) => query?.queryKey[1] === appid ? prev : undefined,
   })
+}
+
+function screenshotDenied(error: unknown) {
+  return error instanceof ApiError && ([401, 403, 404].includes(error.code)
+    || [40101, 40301, 40401].includes(error.subCode ?? 0))
+}
+
+export function useMPAuditScreenshots(appid: string, versionId: string, auditId: string, expired: boolean) {
+  const client = useQueryClient()
+  const queryKey = qk.mpScreenshots(appid, versionId, auditId)
+  const path = `/authorizers/${encodeURIComponent(appid)}/versions/${encodeURIComponent(versionId)}/audits/${encodeURIComponent(auditId)}/screenshots`
+  type Photos = { items: MPAuditScreenshot[] }
+  const read = (signal: AbortSignal) => apiGet<Photos>(path, { signal, cache: 'no-store' })
+  // 卡片和表格共享同一审核单。null 表示已撤权，迟到的写请求不能再填回签名地址。
+  function revoke() {
+    void client.cancelQueries({ queryKey })
+    client.setQueryData(queryKey, null)
+  }
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      try { return await read(signal) } catch (error) {
+        if (screenshotDenied(error)) return null
+        throw error
+      }
+    },
+    // 只读本地截图状态；卡片和表格的定时器随同一查询更新，不重复轮询。
+    enabled: ({ state }) => !expired && state.status === 'success' && !!state.data?.items.some(item => item.status === 'pending'),
+    refetchInterval: 2000,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  })
+  const write = useMutation({
+    mutationFn: ({ signal, position }: { signal: AbortSignal; position?: number }) =>
+      apiPost<Photos>(path + (position ? `/${position}/retry` : '/ensure'), {}, { signal, cache: 'no-store' }),
+    // 另一入口可能已经重试或轮询；旧的补建快照不能倒退共享状态。
+    onMutate: () => client.getQueryState(queryKey)?.dataUpdateCount,
+    onSuccess: (data, { signal, position }, revision) => {
+      if (signal.aborted || client.getQueryData(queryKey) === null) return
+      if (revision !== client.getQueryState(queryKey)?.dataUpdateCount) {
+        if (position) void query.refetch()
+        return
+      }
+      void client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, data)
+    },
+    onError: (error, { signal, position }) => {
+      if (signal.aborted || client.getQueryData(queryKey) === null) return
+      if (screenshotDenied(error)) revoke()
+      else if (position && (!(error instanceof ApiError) || error.isTransport || error.code >= 500)) {
+        // 响应丢失不代表重试未生效，先只读核对，不重放写请求。
+        void query.refetch()
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey, refetchType: 'none' }),
+    gcTime: 0,
+  })
+
+  async function download(item: MPAuditScreenshot, signal: AbortSignal) {
+    function checkAccess() {
+      signal.throwIfAborted()
+      if (client.getQueryData(queryKey) === null) throw new ApiError(403, '无权查看截图')
+    }
+    let blob: Blob
+    try {
+      if (!item.fetch_url) throw new ApiError(0, '下载地址不可用')
+      blob = await downloadImage(item.fetch_url, signal)
+    } catch {
+      checkAccess()
+      // 下载跟随预览的生命周期，关闭时只中止该次续签，不影响其他图片的轮询。
+      const fresh = await read(signal).catch(error => {
+        if (!signal.aborted && screenshotDenied(error)) revoke()
+        throw error
+      })
+      checkAccess()
+      const next = fresh.items.find(candidate => candidate.position === item.position && candidate.status === 'ready')
+      if (!next?.fetch_url) throw new ApiError(0, '下载地址不可用')
+      blob = await downloadImage(next.fetch_url, signal)
+    }
+    checkAccess()
+    return blob
+  }
+  return { query, write, download }
 }
 
 /**
