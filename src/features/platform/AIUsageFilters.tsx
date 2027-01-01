@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { DateRangeField } from '@/components/ui/date-picker'
 import { useAIUsageOptions } from '@/lib/queries'
 import type { AIUsageFilter, AIUsageOption, AIUsageSource } from '@/lib/types'
 
@@ -37,13 +37,7 @@ export function AIUsageFilters({ filter, onChange, records = false }: {
       <div className="flex flex-wrap items-end gap-2.5">
         <fieldset className="grid gap-1 text-xs text-muted">
           <legend>时间范围</legend>
-          <div className="flex items-center gap-1.5">
-            <Input className="h-8 w-31 px-2 text-[13px]" aria-label="开始日期" type="date" value={start} max={end}
-              onChange={(event) => onChange({ ...filter, start: event.currentTarget.value })} />
-            <span>至</span>
-            <Input className="h-8 w-31 px-2 text-[13px]" aria-label="结束日期" type="date" value={end} min={start}
-              onChange={(event) => onChange({ ...filter, end: event.currentTarget.value })} />
-          </div>
+          <DateRangeField start={start} end={end} onChange={dates => onChange({ ...filter, ...dates })} />
         </fieldset>
         <UsageSelect label="工作空间" value={filter.workspace_id} options={options.data?.workspaces}
           onChange={(workspace_id) => onChange({ ...filter, workspace_id })} />

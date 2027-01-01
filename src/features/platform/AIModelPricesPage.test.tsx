@@ -5,7 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { AppRoutes } from '@/app/router'
 import { Providers } from '@/app/Providers'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 it('展开当前时段并新增独立的模型定价版本', async () => {
   const user = userEvent.setup()
@@ -52,12 +55,29 @@ it('展开当前时段并新增独立的模型定价版本', async () => {
   await user.click(screen.getByRole('button', { name: '新建版本' }))
   const dialog = within(screen.getByRole('dialog'))
   await user.selectOptions(dialog.getByLabelText('模型', { exact: true }), model.id)
-  fireEvent.input(dialog.getByLabelText('生效时间（北京时间）'), { target: { value: '2026-12-15T09:30' } })
+  function enterTime(field: HTMLElement, value: string) {
+    expect(field).toHaveProperty('type', 'text')
+    fireEvent.focus(field)
+    fireEvent.input(field, { target: { value } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+  }
+  const effective = dialog.getByLabelText('生效时间（北京时间）')
+  await user.click(effective)
+  expect(dialog.getByRole('button', { name: '选择年份' })).toBeInTheDocument()
+  expect(dialog.getByText('此刻')).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(effective).toBeInTheDocument()
+  vi.setSystemTime(new Date('2027-03-13T18:30:01Z'))
+  await user.click(effective)
+  await user.click(dialog.getByText('此刻'))
+  expect(effective).toHaveValue('2027-03-14 02:30:01')
+  enterTime(effective, '2026-12-15 09:30:00')
   await user.click(dialog.getByRole('button', { name: '添加时段' }))
   const timeWindow = within(dialog.getByRole('group', { name: '时段 1' }))
   await user.click(timeWindow.getByRole('button', { name: '周六日' }))
-  fireEvent.input(timeWindow.getByLabelText('开始'), { target: { value: '09:00' } })
-  fireEvent.input(timeWindow.getByLabelText('结束'), { target: { value: '12:00' } })
+  expect(timeWindow.getByLabelText('开始')).toBeRequired()
+  enterTime(timeWindow.getByLabelText('开始'), '09:00')
+  enterTime(timeWindow.getByLabelText('结束'), '12:00')
   await user.clear(timeWindow.getByLabelText('命中输入价'))
   await user.type(timeWindow.getByLabelText('命中输入价'), '0.12345678')
   await user.click(dialog.getByRole('button', { name: '保存版本' }))

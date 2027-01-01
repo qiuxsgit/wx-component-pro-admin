@@ -9,7 +9,8 @@ import { Mono } from '@/components/Mono'
 import { PageHeader } from '@/components/PageHeader'
 import { StatusPill } from '@/components/StatusPill'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DateField, PickerDialogContent } from '@/components/ui/date-picker'
+import { Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -108,7 +109,7 @@ export function MCPTokenPage() {
       </TableRow>)}</TableBody>
     </Table>)}
     <Dialog open={action !== null} onOpenChange={(value) => { if (!value) close() }}>
-      {action && <DialogContent closeDisabled={pending}>
+      {action && <PickerDialogContent closeDisabled={pending}>
         {(action.kind === 'issue' || editing) && <>
           <DialogHeader>
             <DialogTitle>{editing ? `编辑权限 · ${action.item.label}` : '签发 MCP 令牌'}</DialogTitle>
@@ -121,7 +122,8 @@ export function MCPTokenPage() {
               {validation && <p role="alert" className="text-sm text-bad">{validation}</p>}
               {!editing && <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1"><Label htmlFor="mcp-token-name">名称</Label><Input id="mcp-token-name" required value={label} onChange={(e) => setLabel(e.target.value)} /></div>
-                <div className="space-y-1"><Label htmlFor="mcp-token-expiry">到期时间（选填）</Label><Input id="mcp-token-expiry" type="datetime-local" value={expiry} onChange={(e) => setExpiry(e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor="mcp-token-expiry">到期时间（选填）</Label>
+                  <DateField id="mcp-token-expiry" local precision="minute" value={expiry} onChange={setExpiry} /></div>
               </div>}
               {groups.map((group) => <fieldset key={group}>
                 <legend className="mb-2 text-sm font-medium">{group}</legend>
@@ -161,7 +163,7 @@ export function MCPTokenPage() {
           {revoke.isError && <DialogBody><ErrorBanner title="吊销失败" error={revoke.error} /></DialogBody>}
           <DialogFooter><Button variant="outline" onClick={close} disabled={pending}>取消</Button><Button variant="danger" disabled={pending} onClick={() => revoke.mutate(action.item, { onSuccess: () => setAction(null) })}>确认吊销</Button></DialogFooter>
         </>}
-      </DialogContent>}
+      </PickerDialogContent>}
     </Dialog>
   </>
 }

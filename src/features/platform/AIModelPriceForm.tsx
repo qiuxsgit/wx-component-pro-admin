@@ -3,7 +3,8 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DateField, PickerDialogContent, TimeField } from '@/components/ui/date-picker'
+import { Dialog, DialogBody, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useSaveAIModelPrice } from '@/lib/queries'
@@ -75,13 +76,13 @@ function TierFields({ tier, meter, index, change, remove }: {
           {services.map(service => <option key={service.value} value={service.value}>{service.label}</option>)}
         </select></div>
       <div className="space-y-1"><Label htmlFor={id + 'date'}>指定日期</Label>
-        <Input id={id + 'date'} type="date" value={tier.date ?? ''} onChange={(event) => change({ date: event.target.value, weekdays: undefined })} /></div>
+        <DateField id={id + 'date'} value={tier.date ?? ''} onChange={date => change({ date, weekdays: undefined })} /></div>
       <div className="space-y-1"><Label htmlFor={id + 'start'}>开始</Label>
-        <Input id={id + 'start'} type="time" value={tier.start_min === undefined ? '' : clockTime(tier.start_min)}
-          onInput={(event) => change({ start_min: event.currentTarget.value ? asMinutes(event.currentTarget.value) : undefined })} /></div>
+        <TimeField id={id + 'start'} value={tier.start_min === undefined ? '' : clockTime(tier.start_min)}
+          onChange={time => change({ start_min: time ? asMinutes(time) : undefined })} /></div>
       <div className="space-y-1"><Label htmlFor={id + 'end'}>结束</Label>
-        <Input id={id + 'end'} type="time" value={tier.end_min === undefined ? '' : clockTime(tier.end_min)}
-          onInput={(event) => change({ end_min: event.currentTarget.value ? asMinutes(event.currentTarget.value) : undefined })} /></div>
+        <TimeField id={id + 'end'} value={tier.end_min === undefined ? '' : clockTime(tier.end_min)}
+          onChange={time => change({ end_min: time ? asMinutes(time) : undefined })} /></div>
       <Button type="button" size="icon" variant="ghost" aria-label={`移除计费档 ${index + 1}`} onClick={remove}><X /></Button>
     </div>
     {!tier.date && <div className="flex flex-wrap gap-2 text-sm">{weekdays.map((day, i) => <label key={day} className="inline-flex items-center gap-1">
@@ -122,11 +123,11 @@ function WindowFields({ index, window, change, remove }: {
       <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_auto] items-end gap-2">
         <div className="space-y-1">
           <Label htmlFor={id + 'start'}>开始</Label>
-          <Input id={id + 'start'} type="time" value={window.start} onInput={(event) => change({ start: event.currentTarget.value })} required />
+          <TimeField id={id + 'start'} value={window.start} onChange={start => change({ start })} required />
         </div>
         <div className="space-y-1">
           <Label htmlFor={id + 'end'}>结束</Label>
-          <Input id={id + 'end'} type="time" value={window.end} onInput={(event) => change({ end: event.currentTarget.value })} required />
+          <TimeField id={id + 'end'} value={window.end} onChange={end => change({ end })} required />
         </div>
         <RateFields rates={window} onChange={(key, value) => change({ [key]: value })} />
         <div className="space-y-1">
@@ -176,7 +177,7 @@ function PriceForm({ models, version, onSaved }: {
     const input: AIPriceInput = {
       input_miss_cost: input_miss_cost.trim(), input_hit_cost: input_hit_cost.trim(), output_cost: output_cost.trim(),
       ...rateInput(rates), meter, rated_at: ratedAt, service_tier: meter === 'text_token' ? serviceTier : '',
-      model_id: modelId, effective_at: (effective.length === 16 ? effective + ':00' : effective) + '+08:00',
+      model_id: modelId, effective_at: effective + '+08:00',
       enabled, remark: remark.trim(),
       windows: (meter === 'text_token' && tiers.length === 0 ? windows : []).map((window) => ({
         input_miss_cost: window.input_miss_cost.trim(), input_hit_cost: window.input_hit_cost.trim(),
@@ -210,7 +211,7 @@ function PriceForm({ models, version, onSaved }: {
   }
 
   return (
-    <DialogContent className="w-[min(54rem,calc(100vw-2rem))]" closeDisabled={save.isPending}>
+    <PickerDialogContent className="w-[min(54rem,calc(100vw-2rem))]" closeDisabled={save.isPending}>
       <DialogHeader>
         <DialogTitle>{version ? '编辑定价版本' : '新建定价版本'}</DialogTitle>
         <DialogDescription>按供应商及模型配置在线接口价格。{meter === 'image_count' ? '单位为人民币元 / 张。' : 'Token 单价为人民币元 / 百万 Token。'}</DialogDescription>
@@ -232,8 +233,7 @@ function PriceForm({ models, version, onSaved }: {
             </div>
             <div className="space-y-1">
               <Label htmlFor={id + 'effective'}>生效时间（北京时间）</Label>
-              <Input id={id + 'effective'} type="datetime-local" step={1} value={effective}
-                onInput={(event) => setEffective(event.currentTarget.value)} required />
+              <DateField id={id + 'effective'} precision="second" value={effective} onChange={setEffective} required />
             </div>
           </div>
           <div className="grid grid-cols-3 gap-3">
@@ -321,7 +321,7 @@ function PriceForm({ models, version, onSaved }: {
           <Button type="submit" disabled={save.isPending || (countOnly && meter === 'image_token')}>保存版本</Button>
         </DialogFooter>
       </form>
-    </DialogContent>
+    </PickerDialogContent>
   )
 }
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -45,14 +45,28 @@ it('按编号与状态排查访问，打开详情才读取报文，并合并已�
 })
 
 it('重置时恢复默认日期并清空查询条件', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 200, data: { items: [], total: 0 } })))
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    calls.push(url)
+    return Response.json({ code: 200, data: { items: [], total: 0 } })
+  })
   const user = userEvent.setup()
   render(<QueryClientProvider client={new QueryClient()}><AIModelAccessPage /></QueryClientProvider>)
-  const start = screen.getByLabelText<HTMLInputElement>('开始日期')
+  const start = screen.getByPlaceholderText<HTMLInputElement>('开始日期')
+  const end = screen.getByPlaceholderText<HTMLInputElement>('结束日期')
   const initial = start.value
-  await user.clear(start)
-  await user.type(start, '2025-12-20')
+  const initialEnd = end.value
+  fireEvent.focus(start)
+  fireEvent.input(start, { target: { value: '2025-12-20' } })
+  fireEvent.keyDown(start, { key: 'Enter' })
+  fireEvent.focus(end)
+  fireEvent.input(end, { target: { value: '2025-12-22' } })
+  fireEvent.keyDown(end, { key: 'Enter' })
+  expect(calls).toHaveLength(1)
   await user.click(screen.getByRole('button', { name: '查询' }))
+  expect(calls.at(-1)).toContain('start=2025-12-20&end=2025-12-22')
   await user.click(screen.getByRole('button', { name: '重置' }))
   expect(start).toHaveValue(initial)
+  expect(end).toHaveValue(initialEnd)
+  expect(calls.at(-1)).toContain('start=' + initial + '&end=' + initialEnd)
 })

@@ -9,13 +9,14 @@ import { Pagination } from '@/components/Pagination'
 import { StatusPill } from '@/components/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DateRangeField } from '@/components/ui/date-picker'
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toQuery } from '@/lib/api'
 import { useAIModelAccess, useAIModelAccessDetail } from '@/lib/queries'
-import type { AIModelAccess, AIModelAccessFilter } from '@/lib/types'
+import type { AIModelAccess, AIModelAccessFilter, AIUsageRange } from '@/lib/types'
 
 import { initialAIUsageFilter, operationLabels } from './aiUsage'
 
@@ -108,6 +109,7 @@ function AccessDetail({ row }: { row: AIModelAccess }) {
 
 export function AIModelAccessPage() {
   const [defaults] = useState(initialAIUsageFilter)
+  const [dates, setDates] = useState<AIUsageRange>(defaults)
   const [filter, setFilter] = useState<AIModelAccessFilter>(defaults)
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<AIModelAccess | null>(null)
@@ -124,11 +126,12 @@ export function AIModelAccessPage() {
         event.preventDefault()
         const data = new FormData(event.currentTarget)
         const value = (key: string) => String(data.get(key) ?? '').trim()
-        search({ start: value('start'), end: value('end'), state: value('state'), model: value('model'),
+        search({ ...dates, state: value('state'), model: value('model'),
           workspace_id: value('workspace_id'), user_id: value('user_id'), request: value('request') })
-      }} onReset={() => search(defaults)}>
-        <label className="grid gap-1">开始日期<Input required type="date" name="start" defaultValue={defaults.start} className="h-8 w-32" /></label>
-        <label className="grid gap-1">结束日期<Input required type="date" name="end" defaultValue={defaults.end} className="h-8 w-32" /></label>
+      }} onReset={() => { setDates(defaults); search(defaults) }}>
+        <fieldset className="grid gap-1"><legend>时间范围</legend>
+          <DateRangeField {...dates} onChange={setDates} />
+        </fieldset>
         <label className="grid gap-1">访问状态
           <select name="state" className="h-8 rounded-md border border-border-strong bg-bg px-2 text-fg">
             <option value="">全部</option>

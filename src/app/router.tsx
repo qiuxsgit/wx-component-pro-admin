@@ -19,7 +19,6 @@ import { TenantDetailPage } from '@/features/customers/TenantDetailPage'
 import { TenantsPage } from '@/features/customers/TenantsPage'
 import { CallbackEventsPage } from '@/features/platform/CallbackEventsPage'
 import { DashboardPage } from '@/features/platform/DashboardPage'
-import { MCPTokenPage } from '@/features/platform/MCPTokenPage'
 import { PlatformAdminUsersPage } from '@/features/platform/PlatformAdminUsersPage'
 import { ReconcilePage } from '@/features/platform/ReconcilePage'
 import { SmsProvidersPage } from '@/features/platform/SmsProvidersPage'
@@ -39,6 +38,8 @@ const AccountFilingPage = lazy(() => import('@/features/account/AccountFilingPag
   .then(({ AccountFilingPage }) => ({ default: AccountFilingPage })))
 const AICreditSettingsPage = lazy(() => import('@/features/platform/AICreditSettingsPage')
   .then(({ AICreditSettingsPage }) => ({ default: AICreditSettingsPage })))
+const MCPTokenPage = lazy(() => import('@/features/platform/MCPTokenPage')
+  .then(({ MCPTokenPage }) => ({ default: MCPTokenPage })))
 const AIModelAccessPage = lazy(() => import('@/features/platform/AIModelAccessPage')
   .then(({ AIModelAccessPage }) => ({ default: AIModelAccessPage })))
 const AIUsageRecordsPage = lazy(() => import('@/features/platform/AIUsageRecordsPage')
